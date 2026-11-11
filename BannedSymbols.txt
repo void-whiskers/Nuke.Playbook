@@ -1,0 +1,13 @@
+# Banned symbols for the product code (engram standards/coding/dotnet-tooling.md; test code is exempt in .editorconfig).
+# Format: <doc id>;<message shown to the developer>
+T:System.IO.File;File access goes through IFileSystem (System.IO.Abstractions) so it can be faked
+T:System.IO.Directory;Directory access goes through IFileSystem (System.IO.Abstractions) so it can be faked
+T:System.IO.FileInfo;Use IFileSystem.FileInfo so it can be faked
+T:System.IO.DirectoryInfo;Use IFileSystem.DirectoryInfo so it can be faked
+T:System.Diagnostics.Process;External processes go through a CLI seam (I...Cli) so they can be faked
+P:System.DateTime.Now;Use UtcNow, or an injected TimeProvider, so time is not machine-local
+P:System.DateTimeOffset.Now;Use UtcNow, or an injected TimeProvider, so time is not machine-local
+T:System.Console;Log through Serilog; the build's output is not written to the console directly
+M:System.Environment.Exit(System.Int32);Return an exit code or throw; do not end the process
+M:System.Threading.Thread.Sleep(System.Int32);Await Task.Delay
+M:System.Threading.Thread.Sleep(System.TimeSpan);Await Task.Delay

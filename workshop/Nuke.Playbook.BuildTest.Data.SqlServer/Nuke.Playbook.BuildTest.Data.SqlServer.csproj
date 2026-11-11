@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0</AssemblyVersion>
+    <FileVersion>0.1.0.9999</FileVersion>
+    <InformationalVersion>0.1.0-local.9999.ac411bda3aba0b403f633dcfdcd13509d354e43b</InformationalVersion>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <!-- Microsoft.EntityFrameworkCore.Design is design-time-only tooling for `dotnet ef`;
+         its transitive System.Collections.Immutable is intentionally pruned from the published output. -->
+    <NoWarn>$(NoWarn);NU1510</NoWarn>
+  </PropertyGroup>
+  <Import Project="..\..\.paket\Paket.Restore.targets" />
+</Project>

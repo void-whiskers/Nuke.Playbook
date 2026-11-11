@@ -1,0 +1,10 @@
+group external
+Microsoft.Data.SqlClient
+Testcontainers.MsSql
+Dapper
+
+group quality
+Microsoft.CodeAnalysis.NetAnalyzers
+Meziantou.Analyzer
+Microsoft.VisualStudio.Threading.Analyzers
+Microsoft.CodeAnalysis.BannedApiAnalyzers

@@ -1,0 +1,9 @@
+[package]
+contents = 'PaketFile'
+
+[paket]
+description = 'Tools'
+author = 'Will'
+files = ['bin/*.dll ==> lib']
+dependencies = ['Newtonsoft.Json']
+options = ['--include-referenced-projects']

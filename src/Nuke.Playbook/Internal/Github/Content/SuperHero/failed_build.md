@@ -1,0 +1,30 @@
+### 🦹💀 Build #{{BuildNumber}} - the villain won this round 💀🦹
+
+---
+Grim news from the rooftops. Our hero went in swinging and got knocked flat before the job was done. The city's still standing, barely, but this round goes to the bad guys.
+
+#### If it was your changes that did it:
+Then you're the one who handed the villain their weapon, hero. Go review the logs and figure out what you slipped into their hands, then suit back up and fix it.
+
+You can run most of the battle locally by running `nuke` in the root of your repository - highly recommend a training montage before the next deployment.
+
+If this is a release PR (`release-x.x.x` => `main`), then this isn't a street-level scuffle - summon Will, we shouldn't have let the villain get this far.
+
+#### If it wasn't your changes:
+
+Then you're cleared, civilian - go summon Will instead, it's his problem now, he built this whole ~~flimsy~~ suit of armour in the first place.
+
+Also put out a press release about how badly he's doing at protecting this city. That'll teach him!
+
+---
+
+Here's what we recovered from the wreckage:
+
+{{Components}}
+
+{{Testing}}
+
+{{OctopusReleases}}
+
+---
+<sub>Every hero's origin story starts with a loss.</sub>

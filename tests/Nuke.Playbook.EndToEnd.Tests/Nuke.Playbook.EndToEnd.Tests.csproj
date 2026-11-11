@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>0.0.0</Version>
+    <AssemblyVersion>0.0.0</AssemblyVersion>
+    <FileVersion>0.0.0.0</FileVersion>
+    <InformationalVersion>0.0.0</InformationalVersion>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Authors>Will</Authors>
+    <Company>Will</Company>
+    <Product>Nuke Playbook</Product>
+    <Description>End-to-end integration tests for Nuke Playbook: whole builds run in-process against an isolated directory</Description>
+    <IsPackable>false</IsPackable>
+    <IsRoslynComponent>false</IsRoslynComponent>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Nuke.Playbook\Nuke.Playbook.csproj" />
+    <ProjectReference Include="..\..\src\Nuke.Playbook.Nuget\Nuke.Playbook.Nuget.csproj" />
+    <ProjectReference Include="..\..\src\Nuke.Playbook.Paket\Nuke.Playbook.Paket.csproj" />
+    <ProjectReference Include="..\..\src\Nuke.Playbook.DotNet\Nuke.Playbook.DotNet.csproj" />
+    <ProjectReference Include="..\..\src\Nuke.Playbook.Docker\Nuke.Playbook.Docker.csproj" />
+    <ProjectReference Include="..\..\src\Nuke.Playbook.Octopus\Nuke.Playbook.Octopus.csproj" />
+    <ProjectReference Include="..\..\src\Nuke.Playbook.Sql\Nuke.Playbook.Sql.csproj" />
+    <ProjectReference Include="..\..\src\Nuke.Playbook.SqlServer\Nuke.Playbook.SqlServer.csproj" />
+    <ProjectReference Include="..\..\src\Nuke.Playbook.Postgres\Nuke.Playbook.Postgres.csproj" />
+    <!-- the end-to-end builds get their plugin registration from the generator, as a real build does -->
+    <ProjectReference Include="..\..\src\Nuke.Playbook.Generators\Nuke.Playbook.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Nuke.Playbook.TestHelpers\Nuke.Playbook.TestHelpers.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- repositories for the tests to build, as real files; see EmbeddedFixture in Nuke.Playbook.TestHelpers. The logical name keeps the folder layout. -->
+    <Compile Remove="Fixtures\**" />
+    <None Remove="Fixtures\**" />
+    <EmbeddedResource Include="Fixtures\**\*" LogicalName="Fixtures/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Import Project="..\..\.paket\Paket.Restore.targets" />
+</Project>

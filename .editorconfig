@@ -1,0 +1,126 @@
+# Editor configuration for Nuke.Playbook.
+# Baseline: engram standards/coding/.editorconfig. C# rules: engram standards/coding/csharp.md.
+# Severity policy: rules the code already follows are `warning`; rules still being migrated to are `suggestion`
+# and get promoted to `warning` once the codebase conforms (see engram projects/nuke-playbook/08-testing-gaps-and-code-quality.md).
+# Line endings: LF everywhere (matches .gitattributes), CRLF only for the file types listed under [*.{sln,...}] below.
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{sln,cmd,bat,sql,scriban}]
+end_of_line = crlf
+
+[*.{yml,yaml,json}]
+indent_size = 2
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{csproj,props,targets}]
+indent_size = 2
+
+[Directory.Build.props]
+indent_size = 4
+
+# ─── C# ──────────────────────────────────────────────────────────────────────
+[*.cs]
+# Rider/ReSharper reads this as the wrap limit. We are not on small screens any more; Rider was already at 240.
+max_line_length = 240
+
+# ── namespaces and usings ──
+csharp_style_namespace_declarations = file_scoped:warning
+csharp_using_directive_placement = outside_namespace:warning
+# no unused usings (IDE0005; enforced in the build because EnforceCodeStyleInBuild is on)
+dotnet_diagnostic.IDE0005.severity = warning
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+
+# ── formatting ──
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_indent_case_contents = true
+csharp_indent_switch_labels = true
+
+# ── always qualify with this. / base. ──
+dotnet_style_qualification_for_field = true:warning
+dotnet_style_qualification_for_property = true:warning
+dotnet_style_qualification_for_method = true:warning
+dotnet_style_qualification_for_event = true:warning
+
+# ── dependency-injected types take explicit constructors and readonly fields, never primary constructors ──
+# (IDE0290 is "use primary constructor"; turning the preference off also stops the IDE suggesting the conversion)
+csharp_style_prefer_primary_constructors = false:suggestion
+
+# ── naming ──
+# constants stay PascalCase; this rule is listed first because the first matching rule wins
+dotnet_naming_symbols.constants.applicable_kinds = field
+dotnet_naming_symbols.constants.required_modifiers = const
+dotnet_naming_style.pascal_case.capitalization = pascal_case
+dotnet_naming_rule.constants_are_pascal_case.symbols = constants
+dotnet_naming_rule.constants_are_pascal_case.style = pascal_case
+dotnet_naming_rule.constants_are_pascal_case.severity = warning
+
+# private fields: _camelCase, assigned as this._thing = thing
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private
+dotnet_naming_style.underscore_camel_case.capitalization = camel_case
+dotnet_naming_style.underscore_camel_case.required_prefix = _
+dotnet_naming_rule.private_fields_are_underscore_camel_case.symbols = private_fields
+dotnet_naming_rule.private_fields_are_underscore_camel_case.style = underscore_camel_case
+dotnet_naming_rule.private_fields_are_underscore_camel_case.severity = warning
+
+# interfaces start with I
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+dotnet_naming_style.begins_with_i.required_prefix = I
+dotnet_naming_style.begins_with_i.capitalization = pascal_case
+dotnet_naming_rule.interfaces_begin_with_i.symbols = interfaces
+dotnet_naming_rule.interfaces_begin_with_i.style = begins_with_i
+dotnet_naming_rule.interfaces_begin_with_i.severity = warning
+
+# types and non-field members are PascalCase
+dotnet_naming_symbols.types_and_members.applicable_kinds = class, struct, enum, property, method, event, delegate
+dotnet_naming_rule.types_and_members_are_pascal_case.symbols = types_and_members
+dotnet_naming_rule.types_and_members_are_pascal_case.style = pascal_case
+dotnet_naming_rule.types_and_members_are_pascal_case.severity = suggestion
+
+# ── standards that need production changes first: reported as suggestions, promoted when fixed ──
+# typed exceptions instead of `throw new Exception` (CA2201), nullability (CS8618) - the rules are still silenced in
+# Directory.Build.props (each with its reason there); flip them there and set them to `warning` here when the code is clean.
+
+# ── Meziantou.Analyzer ──
+# Reviewed rule by rule (engram standards/coding/dotnet-tooling.md). All four below are on; the notes say how the exceptions are handled.
+# MA0051 is the 60-line method limit. The existing over-limit methods carry a per-method SuppressMessage and a TODO(#11); delete both when a method is split.
+dotnet_diagnostic.MA0051.severity = warning
+# MA0048 wants one type per file named after it. A type and its generic counterpart, or a set of closely related types, may share a file;
+# that file opts out with a `#pragma warning disable MA0048` at the top, with the reason.
+dotnet_diagnostic.MA0048.severity = warning
+# MA0006 wants string.Equals(a, b, StringComparison.Ordinal) instead of == on strings.
+dotnet_diagnostic.MA0006.severity = warning
+# MA0026 flags TODO comments: every TODO names an issue as TODO(#n), and that form is not flagged.
+dotnet_diagnostic.MA0026.severity = warning
+
+# ── Microsoft.VisualStudio.Threading.Analyzers ──
+# Reviewed (engram standards/coding/dotnet-tooling.md): both rules are on. VSTHRD002 = no synchronous waiting on tasks (no-sync-over-async);
+# VSTHRD200 = a method that returns a Task ends in Async (test methods are exempt).
+dotnet_diagnostic.VSTHRD002.severity = warning
+dotnet_diagnostic.VSTHRD200.severity = warning
+
+# ── Microsoft.CodeAnalysis.BannedApiAnalyzers ──
+# RS0030 reports any use of a symbol listed in BannedSymbols.txt (repo root); it is on as a warning.
+dotnet_diagnostic.RS0030.severity = warning
+
+# test names read Method_Scenario_Outcome (csharp.md), so underscores in identifiers are the rule there
+[tests/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+# test infrastructure uses real files, directories, processes, Console and Thread.Sleep on purpose (temporary repositories, docker containers, harnesses),
+# so the banned-symbol list applies to the product code only
+dotnet_diagnostic.RS0030.severity = none

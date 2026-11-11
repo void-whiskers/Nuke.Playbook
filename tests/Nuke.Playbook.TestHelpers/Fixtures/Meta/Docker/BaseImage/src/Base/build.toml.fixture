@@ -1,0 +1,7 @@
+[package]
+contents = 'BaseImage'
+
+[docker]
+tags = ['stable']
+labels = ['team=core']
+buildArgs = ['VERSION=1']

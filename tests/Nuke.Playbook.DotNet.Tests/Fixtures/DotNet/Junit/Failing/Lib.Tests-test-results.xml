@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+  <testsuite name="Lib.Tests" tests="3" skipped="0" failures="1" errors="0" time="1.5">
+    <testcase classname="Ns.Class" name="Passes" time="0.5" />
+    <testcase classname="Ns.Class" name="TestA" time="0.5"><failure message="boom" /></testcase>
+    <testcase classname="Ns.Class" name="AlsoPasses" time="0.5" />
+  </testsuite>
+  <testsuite name="Lib.Tests.More" tests="2" skipped="1" failures="0" errors="1" time="0.5">
+    <testcase classname="Ns.Other" name="TestB" time="0.25"><error message="exploded" /></testcase>
+    <testcase classname="Ns.Other" name="Skipped" time="0"><skipped /></testcase>
+  </testsuite>
+</testsuites>

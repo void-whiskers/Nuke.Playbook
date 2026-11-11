@@ -1,0 +1,10 @@
+{
+  "$schema": "build.schema.json",
+  "Solution": "Nuke.Playbook.sln",
+  "DockerRegistry": "ghcr.io/void-whiskers",
+  "NugetFeed": "https://nuget.pkg.github.com/void-whiskers/index.json",
+  "LintFix": true,
+  "DockerUsername": "willsmith9182",
+  "DockerOrg": "demo",
+  "OctopusUrl": "http://octopus.local"
+}

@@ -1,0 +1,16 @@
+group external
+Microsoft.NET.Test.Sdk
+xunit
+xunit.runner.visualstudio
+coverlet.collector
+JunitXml.TestLogger
+AwesomeAssertions
+SimpleInjector
+System.IO.Abstractions.TestingHelpers
+Octopus.Client
+
+group quality
+Microsoft.CodeAnalysis.NetAnalyzers
+Meziantou.Analyzer
+Microsoft.VisualStudio.Threading.Analyzers
+Microsoft.CodeAnalysis.BannedApiAnalyzers

@@ -1,0 +1,10 @@
+group external
+Npgsql
+Testcontainers.PostgreSql
+Dapper
+
+group quality
+Microsoft.CodeAnalysis.NetAnalyzers
+Meziantou.Analyzer
+Microsoft.VisualStudio.Threading.Analyzers
+Microsoft.CodeAnalysis.BannedApiAnalyzers

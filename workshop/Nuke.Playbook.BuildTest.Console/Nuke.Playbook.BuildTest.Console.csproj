@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0</AssemblyVersion>
+    <FileVersion>0.1.0.9999</FileVersion>
+    <InformationalVersion>0.1.0-local.9999.ac411bda3aba0b403f633dcfdcd13509d354e43b</InformationalVersion>      
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);CA1515</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Nuke.Playbook.BuildTest.Data.Postgres\Nuke.Playbook.BuildTest.Data.Postgres.csproj" />
+    <ProjectReference Include="..\Nuke.Playbook.BuildTest.Data.SqlServer\Nuke.Playbook.BuildTest.Data.SqlServer.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\.paket\Paket.Restore.targets" />
+</Project>

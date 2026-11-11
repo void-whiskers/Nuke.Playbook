@@ -1,0 +1,8 @@
+[package]
+contents = 'Database'
+
+[sql]
+dialect = 'MsSql'
+schemas = ['dbo']
+
+[docker]

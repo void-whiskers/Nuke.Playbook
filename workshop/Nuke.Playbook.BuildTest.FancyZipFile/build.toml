@@ -1,0 +1,7 @@
+[package]
+contents = 'PaketFile'
+
+[paket]
+description = 'A fancy zip file, packed as a NuGet package with no project behind it'
+author = 'Will'
+files = ['payload/fancy.zip ==> content']
