@@ -1,0 +1,15 @@
+group external
+Microsoft.NET.Test.Sdk
+xunit
+xunit.runner.visualstudio
+coverlet.collector
+JunitXml.TestLogger
+AwesomeAssertions
+NSubstitute
+
+group quality
+NSubstitute.Analyzers.CSharp
+Microsoft.CodeAnalysis.NetAnalyzers
+Meziantou.Analyzer
+Microsoft.VisualStudio.Threading.Analyzers
+Microsoft.CodeAnalysis.BannedApiAnalyzers

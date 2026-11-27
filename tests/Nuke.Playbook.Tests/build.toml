@@ -1,0 +1,8 @@
+[package]
+contents ='UnitTest'
+
+[dotnet]
+
+# the fakes and harnesses the tests share are not what is being tested: keep them out of the coverage report
+[coverage]
+excludes = ['[Nuke.Playbook.TestHelpers]*']

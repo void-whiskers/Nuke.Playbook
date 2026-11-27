@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0</AssemblyVersion>
+    <FileVersion>0.1.0.9999</FileVersion>
+    <InformationalVersion>0.1.0-local.9999.ac411bda3aba0b403f633dcfdcd13509d354e43b</InformationalVersion>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AppendTargetFrameworkToOutputPath>true</AppendTargetFrameworkToOutputPath>  
+    <Authors>Will</Authors>
+    <Company>Will</Company>
+    <Product>Nuke Playbook</Product>
+    <Description>Core components for Nuke Playbook</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Nuke.Common" Version="9.0.4" />
+    <!-- Nuke.Common 9.0.4 pulls these transitively at vulnerable versions; pinned to patched releases until Nuke updates -->
+    <PackageReference Include="Microsoft.Build" Version="17.11.48" />
+    <PackageReference Include="Microsoft.Build.Tasks.Core" Version="17.11.48" />
+    <PackageReference Include="Microsoft.Build.Utilities.Core" Version="17.11.48" />
+    <PackageReference Include="NuGet.Packaging" Version="6.12.5" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="8.0.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Internal\Github\Content\**\*.md" />
+    <EmbeddedResource Include="Internal\Github\Content\**\*.md" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Nuke.Playbook.Tests" />
+    <!-- the shared test helpers read the meta files and make the build items the way the build does, and hand out the file registry and build items collection: none of it should be public -->
+    <InternalsVisibleTo Include="Nuke.Playbook.TestHelpers" />
+  </ItemGroup>
+  <Import Project="..\..\.paket\Paket.Restore.targets" />
+</Project>

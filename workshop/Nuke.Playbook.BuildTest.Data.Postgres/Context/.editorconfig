@@ -1,0 +1,14 @@
+# EF Core scaffolded output; treat as generated code so analyzers skip it.
+# Applies to this folder and every folder below it.
+[*.cs]
+generated_code = true
+ 
+# Marking the folder generated makes the compiler require an explicit
+# '#nullable' directive per file, so project-level <Nullable>enable</Nullable>
+# no longer covers these. Not a real nullability defect; mute it here.
+dotnet_diagnostic.CS8669.severity = none
+ 
+# Hand-written partial extensions are NOT generated code and should be fully
+# analysed. This section is matched after the one above, so it wins.
+[*.Additions.cs]
+generated_code = false

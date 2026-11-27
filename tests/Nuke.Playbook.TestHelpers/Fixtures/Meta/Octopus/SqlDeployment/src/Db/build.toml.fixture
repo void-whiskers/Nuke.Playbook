@@ -1,0 +1,9 @@
+[package]
+contents = 'GrateDatabase'
+deploymentPackage = true
+
+[sql]
+
+[octopus]
+projects = ['db']
+space = 'Data'

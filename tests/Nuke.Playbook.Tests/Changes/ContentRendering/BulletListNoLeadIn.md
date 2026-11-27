@@ -1,0 +1,3 @@
+- First point with no lead-in text
+- Second point with no lead-in text
+- Third point with no lead-in text

@@ -1,0 +1,9 @@
+[package]
+contents = 'Executable'
+deploymentPackage = true
+deploymentFiles = ['./config.json', 'shared/x.txt']
+
+[dotnet]
+
+[octopus]
+projects = ['web']

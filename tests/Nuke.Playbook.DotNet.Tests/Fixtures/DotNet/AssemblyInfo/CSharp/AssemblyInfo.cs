@@ -1,0 +1,20 @@
+using System;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+[assembly: AssemblyTitle("Title")]
+[assembly: AssemblyDescription("Description")]
+[assembly: AssemblyCompany("Company")]
+[assembly: System.Reflection.AssemblyProductAttribute("Product")]
+[assembly: AssemblyCopyright("Copyright")]
+[assembly: AssemblyTrademark("Trademark")]
+[assembly: AssemblyConfiguration("Release")]
+[assembly: ComVisible(true)]
+[assembly: CLSCompliant(false)]
+[assembly: Guid("11111111-2222-3333-4444-555555555555")]
+[assembly: AssemblyVersion("1.2.3.4")]
+[assembly: AssemblyFileVersion("1.2.3.5")]
+[assembly: AssemblyInformationalVersion("1.2.3-rc.1")]
+[assembly: InternalsVisibleTo("Lib.Tests")]
+[assembly: InternalsVisibleTo("Lib.Other.Tests")]

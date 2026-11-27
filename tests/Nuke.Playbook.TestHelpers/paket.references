@@ -1,0 +1,10 @@
+group external
+System.IO.Abstractions.TestingHelpers
+xunit.assert
+SimpleInjector
+
+group quality
+Microsoft.CodeAnalysis.NetAnalyzers
+Meziantou.Analyzer
+Microsoft.VisualStudio.Threading.Analyzers
+Microsoft.CodeAnalysis.BannedApiAnalyzers

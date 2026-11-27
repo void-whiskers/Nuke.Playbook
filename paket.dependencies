@@ -1,0 +1,70 @@
+group external
+    source https://api.nuget.org/v3/index.json
+    framework: net8.0
+    nuget FIGlet.Net ~> 1
+    nuget SimpleInjector ~> 5
+    nuget Tommy ~> 3
+    nuget AwesomeAssertions ~> 9
+    nuget NSubstitute ~> 5
+    nuget FsCheck ~> 3
+    nuget FsCheck.Xunit ~> 3
+    nuget Verify 31.12.5
+    nuget Verify.Xunit 31.12.5
+    nuget Microsoft.NET.Test.Sdk ~> 18
+    nuget xunit ~> 2
+    nuget xunit.runner.visualstudio ~> 4
+    nuget coverlet.collector ~> 10
+    nuget JunitXml.TestLogger ~> 8
+    nuget TestContainers ~> 4
+    nuget TestContainers.MsSql ~> 4
+    nuget Testcontainers.PostgreSql ~> 4
+    nuget Docker.DotNet.Enhanced ~> 4
+    nuget Docker.DotNet.Enhanced.Handler.Abstractions ~> 4
+    nuget Docker.DotNet.Enhanced.LegacyHttp ~> 4
+    nuget Docker.DotNet.Enhanced.NativeHttp ~> 4
+    nuget Docker.DotNet.Enhanced.NPipe ~> 4
+    nuget Docker.DotNet.Enhanced.Unix ~> 4
+    nuget Docker.DotNet.Enhanced.X509 ~> 4
+    nuget Microsoft.Data.SqlClient ~> 7
+    nuget Npgsql ~> 10
+    nuget Dapper ~> 2
+    nuget Microsoft.Build 17.11.48 copy_local:false
+    nuget Microsoft.CodeAnalysis.Analyzers ~> 3
+    nuget Microsoft.CodeAnalysis.CSharp.Workspaces ~> 4.12
+    nuget Microsoft.Extensions.Configuration ~> 8
+    nuget Microsoft.Extensions.Configuration.Json ~> 8
+    nuget Microsoft.Extensions.DependencyInjection ~> 8
+    nuget Microsoft.Extensions.Logging ~> 8
+    nuget Microsoft.SqlServer.TransactSql.ScriptDom ~> 180
+    nuget Newtonsoft.Json ~> 13
+    nuget Tommy.Extensions.Configuration ~> 6
+    nuget System.IO.Abstractions ~> 22
+    nuget System.IO.Abstractions.TestingHelpers ~> 22
+    nuget OmniSharp.Extensions.LanguageServer ~> 0.19
+    nuget StreamJsonRpc ~> 2
+    nuget Octopus.Client ~> 22
+    nuget Microsoft.Build.NoTargets ~> 3
+    nuget Octokit ~> 14
+    nuget System.Security.Cryptography.Pkcs ~> 10
+
+group workshop
+    source https://api.nuget.org/v3/index.json
+    framework: net10.0
+    nuget JetBrains.Annotations ~> 2026
+    nuget Microsoft.Build.NoTargets ~> 3
+    nuget Microsoft.EntityFrameworkCore ~> 10
+    nuget Microsoft.EntityFrameworkCore.Design ~> 10
+    nuget Microsoft.EntityFrameworkCore.SqlServer ~> 10
+    nuget Npgsql.EntityFrameworkCore.PostgreSQL ~> 10
+    nuget Microsoft.Extensions.Hosting ~> 10
+    nuget ConsoleAppFramework ~> 5
+    nuget System.Security.Cryptography.Pkcs ~> 10
+
+group quality
+    source https://api.nuget.org/v3/index.json
+    framework: net8.0
+    nuget Meziantou.Analyzer ~> 3
+    nuget Microsoft.VisualStudio.Threading.Analyzers ~> 18
+    nuget Microsoft.CodeAnalysis.BannedApiAnalyzers ~> 5
+    nuget NSubstitute.Analyzers.CSharp ~> 1
+    nuget Microsoft.CodeAnalysis.NetAnalyzers ~> 10

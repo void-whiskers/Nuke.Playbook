@@ -1,0 +1,6 @@
+[package]
+contents ='Library'
+[dotnet]
+[paket]
+# the source generator, packed on its own: bare id so it takes the version this build gives it (see PaketDependencyResolver)
+dependencies = ['Nuke.Playbook.Generators']

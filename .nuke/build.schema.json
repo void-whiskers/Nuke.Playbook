@@ -1,0 +1,244 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "definitions": {
+    "Host": {
+      "type": "string",
+      "enum": [
+        "AppVeyor",
+        "AzurePipelines",
+        "Bamboo",
+        "Bitbucket",
+        "Bitrise",
+        "GitHubActions",
+        "GitLab",
+        "Jenkins",
+        "Rider",
+        "SpaceAutomation",
+        "TeamCity",
+        "Terminal",
+        "TravisCI",
+        "VisualStudio",
+        "VSCode"
+      ]
+    },
+    "ExecutableTarget": {
+      "type": "string",
+      "enum": [
+        "Boot",
+        "Compile",
+        "CoreBoot",
+        "CoreCleanup",
+        "CoreWorkflowTasks",
+        "CutHotFixBranch",
+        "CutMajorBranch",
+        "Deploy",
+        "DockerBuildAppImages",
+        "DockerBuildBaseImages",
+        "DockerLogin",
+        "DockerPromote",
+        "DockerPublishImages",
+        "DotNetApplyVersioning",
+        "DotNetCompile",
+        "DotNetCreateSolutions",
+        "DotNetFormat",
+        "DotNetIntegrationTest",
+        "DotNetNugetPack",
+        "DotNetNugetPush",
+        "DotNetPromote",
+        "DotNetPublish",
+        "DotNetRestore",
+        "DotNetUnitTest",
+        "EntityFrameworkScaffold",
+        "FullBuild",
+        "Init",
+        "Lint",
+        "OctopusCreateDeployments",
+        "OctopusDeploymentPackagesPush",
+        "OctopusPromote",
+        "OctopusRefreshDeployments",
+        "Package",
+        "PaketNugetPush",
+        "PaketPack",
+        "PaketPrepareTemplateFiles",
+        "PaketPromote",
+        "PostTest",
+        "PreCompile",
+        "Promote",
+        "Promotion",
+        "Publish",
+        "QuickBuild",
+        "QuickLint",
+        "QuickPack",
+        "QuickTest",
+        "ReleaseHotFix",
+        "ReleaseMajor",
+        "Setup",
+        "SqlDeploymentVerification",
+        "TearDown",
+        "Test"
+      ]
+    },
+    "Verbosity": {
+      "type": "string",
+      "description": "",
+      "enum": [
+        "Verbose",
+        "Normal",
+        "Minimal",
+        "Quiet"
+      ]
+    },
+    "NukeBuild": {
+      "properties": {
+        "Continue": {
+          "type": "boolean",
+          "description": "Indicates to continue a previously failed build attempt"
+        },
+        "Help": {
+          "type": "boolean",
+          "description": "Shows the help text for this build assembly"
+        },
+        "Host": {
+          "description": "Host for execution. Default is 'automatic'",
+          "$ref": "#/definitions/Host"
+        },
+        "NoLogo": {
+          "type": "boolean",
+          "description": "Disables displaying the NUKE logo"
+        },
+        "Partition": {
+          "type": "string",
+          "description": "Partition to use on CI"
+        },
+        "Plan": {
+          "type": "boolean",
+          "description": "Shows the execution plan (HTML)"
+        },
+        "Profile": {
+          "type": "array",
+          "description": "Defines the profiles to load",
+          "items": {
+            "type": "string"
+          }
+        },
+        "Root": {
+          "type": "string",
+          "description": "Root directory during build execution"
+        },
+        "Skip": {
+          "type": "array",
+          "description": "List of targets to be skipped. Empty list skips all dependencies",
+          "items": {
+            "$ref": "#/definitions/ExecutableTarget"
+          }
+        },
+        "Target": {
+          "type": "array",
+          "description": "List of targets to be invoked. Default is '{default_target}'",
+          "items": {
+            "$ref": "#/definitions/ExecutableTarget"
+          }
+        },
+        "Verbosity": {
+          "description": "Logging verbosity during build execution. Default is 'Normal'",
+          "$ref": "#/definitions/Verbosity"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "properties": {
+        "CleanTest": {
+          "type": "boolean",
+          "description": "Clean testing temp dirs or leave behind (default: true) [env:NUKE_CLEANTEST]"
+        },
+        "Configuration": {
+          "type": "string",
+          "description": "Override Configuration to build, default: CI = Release, Local = Debug [env:NUKE_CONFIGURATION]"
+        },
+        "DockerOrg": {
+          "type": "string",
+          "description": "Organisation name to be used in labels for images. Required in CI or with --localDockerPush or locally when docker is available [env:NUKE_DOCKERORG]"
+        },
+        "DockerRegistry": {
+          "type": "string",
+          "description": "Docker registry that will be pushed to. Must be lowercase! e.g ghcr.io/org. Required in CI or with --localDockerPush or locally when docker is available [env:NUKE_DOCKERREGISTRY]"
+        },
+        "DockerTags": {
+          "type": "array",
+          "description": "Additional Docker tags to add to any pushed images, comma seperated. Optional in CI or with --localDockerPush or locally when docker is available [env: NUKE_DOCKERTAGS]",
+          "items": {
+            "type": "string"
+          }
+        },
+        "DockerToken": {
+          "type": "string",
+          "description": "Docker token to login with - should be able to read the org. Required in CI or with --localDockerPush or locally when docker is available [env:NUKE_DOCKERTOKEN]",
+          "default": "Secrets must be entered via 'nuke :secrets [profile]'"
+        },
+        "DockerUsername": {
+          "type": "string",
+          "description": "Docker username to login with - should be able to read the org. Required in CI or with --localDockerPush or locally when docker is available [env:NUKE_DOCKERUSERNAME]"
+        },
+        "keepFiles": {
+          "type": "boolean",
+          "description": "[Local only] Reset files at the end of local builds? (default: false)"
+        },
+        "LintFix": {
+          "type": "boolean",
+          "description": "[Local Only] Apply fix (if available) to lint runs? (default:false)"
+        },
+        "LocalDockerPush": {
+          "type": "boolean",
+          "description": "[Local Only] Enable docker push locally?"
+        },
+        "LocalNugetPush": {
+          "type": "boolean",
+          "description": "[Local only] Push NuGet packages on local builds? (default: false)"
+        },
+        "LocalOctopus": {
+          "type": "boolean",
+          "description": "[Local Only] Enable octopus locally"
+        },
+        "NoVerify": {
+          "type": "boolean",
+          "description": "[Local only] Skip Sql Deployment verification on local builds? (default: false)"
+        },
+        "NugetFeed": {
+          "type": "string",
+          "description": "Nuget Feed Url. Required in CI or with --localNugetPush [env:NUKE_NUGETFEED]"
+        },
+        "NugetToken": {
+          "type": "string",
+          "description": "Nuget Feed TOKEN. Required in CI or with --localNugetPush [env:NUKE_NUGETTOKEN]",
+          "default": "Secrets must be entered via 'nuke :secrets [profile]'"
+        },
+        "OctopusToken": {
+          "type": "string",
+          "description": "Octopus service account token. Only required in CI or with --localOctopus. [env:NUKE_OCTOPUSTOKEN]",
+          "default": "Secrets must be entered via 'nuke :secrets [profile]'"
+        },
+        "OctopusUrl": {
+          "type": "string",
+          "description": "Octopus server url. Only required in CI or with --localOctopus. [env:NUKE_OCTOPUSURL]"
+        },
+        "RepoToken": {
+          "type": "string",
+          "description": "Repository Admin Token for swapping base branches around. Required in CI [env:NUKE_REPOTOKEN]"
+        },
+        "SqlMsSqlImage": {
+          "type": "string",
+          "description": "Docker image to use for the SQL Server test container. [env:NUKE_SQL_MSSQLIMAGE]"
+        },
+        "SqlPostgresImage": {
+          "type": "string",
+          "description": "Docker image to use for the Postgres test container. [env:NUKE_SQL_POSTGRESIMAGE]"
+        }
+      }
+    },
+    {
+      "$ref": "#/definitions/NukeBuild"
+    }
+  ]
+}

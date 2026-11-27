@@ -1,0 +1,216 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using Nuke.Playbook.Changes;
+using Nuke.Playbook.Internal;
+using Octokit;
+
+namespace Nuke.Playbook.Cli.Internal;
+
+internal sealed class GithubClient : IGithubClient
+{
+    // one comment per PR, updated in place on rebuild rather than a new comment every run - a hidden
+    // marker in the body is how we recognise "our" comment on the next run.
+    private const string PrCommentMarker = "<!-- nuke-playbook-build-summary -->";
+
+    private static readonly Regex _releaseNotesSectionPattern = new(
+        @"^#{1,4}\s*Release Notes\s*$(?<content>.*?)(?=^#{1,4}\s|\z)",
+        RegexOptions.Compiled | RegexOptions.Multiline | RegexOptions.Singleline | RegexOptions.IgnoreCase,
+        TimeSpan.FromSeconds(1));
+
+    private readonly IGitHubApiClientFactory _clients;
+
+    public GithubClient(IGitHubApiClientFactory clients)
+    {
+        this._clients = clients;
+    }
+
+    // title/body can reference issues too (including "Fixes #123"/"Closes #123" style closing keywords -
+    // those still contain a plain #123 our regex already catches). GitHub's *formal* link for closing
+    // keywords (closingIssuesReferences) is GraphQL-only, not exposed via REST at all - skipped here in
+    // favour of the regex, which already covers the common same-repo case without needing GraphQL.
+    public async Task<IReadOnlySet<string>> GetPrReferencedIssuesAsync(string fullRepo, int prNumber, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+        var pr = await client.PullRequest.Get(repoParts[0], repoParts[1], prNumber).ConfigureAwait(false);
+
+        var referenced = BuildFunctions.IssueReferencePattern
+            // find an issue ref in the title or body of pr
+            .Matches($"{pr.Title}{Environment.NewLine}{pr.Body}")
+            // get the matched value
+            .Select(m => m.Groups[1].Value)
+            // dedupe
+            .Distinct(StringComparer.Ordinal);
+
+        // keep only the issues that actually exist
+        var issues = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var reference in referenced)
+        {
+            try
+            {
+                await client.Issue.Get(repoParts[0], repoParts[1], long.Parse(reference, CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                issues.Add(reference);
+            }
+            catch (NotFoundException)
+            {
+                // a #n that is not an issue in this repository
+            }
+        }
+
+        return issues;
+    }
+
+    public async Task<IReadOnlySet<string>> GetPrLabelsAsync(string fullRepo, int prNumber, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+        var pr = await client.PullRequest.Get(repoParts[0], repoParts[1], prNumber).ConfigureAwait(false);
+
+        return pr.Labels.Select(l => l.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    // github.run_number is sequential per *workflow file*, across every branch/PR it ever builds - not what
+    // you want for a "build 1, 2, 3..." shown against a single PR or repeated pushes to one branch. A PR's
+    // head branch (or, for a push build, the branch itself) is unique to it though, so counting this
+    // workflow's runs against that branch+event gives a number that's sequential per PR/branch instead.
+    //
+    // Re-running a run keeps its run_id (just bumps RunAttempt) rather than creating a new entry in the
+    // list, so counting *runs* would hand the rerun the exact same number as its original attempt - a
+    // problem if the original attempt published a package/release before failing at a later step, since the
+    // rerun would then try to republish that same version. Summing every run's RunAttempt instead counts
+    // *attempts*: each individual attempt (new run or rerun) bumps this total by exactly 1 the moment it
+    // starts, so reading it during that attempt always gives the next unclaimed number in a single
+    // uninterrupted sequence - a rerun of build 42 becomes whatever's next (e.g. 46), not 42 again or 42.2.
+    public async Task<string> GetSequentialBuildNumberAsync(string fullRepo, long runId, string branch, string eventName, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        var currentRun = await client.Actions.Workflows.Runs.Get(repoParts[0], repoParts[1], runId).ConfigureAwait(false);
+
+        var totalAttempts = 0L;
+        var page = 1;
+        const int pageSize = 100;
+        while (true)
+        {
+            var response = await client.Actions.Workflows.Runs.ListByWorkflow(repoParts[0], repoParts[1], currentRun.WorkflowId,
+                new WorkflowRunsRequest { Branch = branch, Event = eventName },
+                new ApiOptions { PageSize = pageSize, StartPage = page }).ConfigureAwait(false);
+
+            totalAttempts += response.WorkflowRuns.Sum(r => r.RunAttempt);
+            if (response.WorkflowRuns.Count < pageSize)
+            {
+                break;
+            }
+
+            page++;
+        }
+
+        return totalAttempts.ToString(CultureInfo.InvariantCulture);
+    }
+
+    public async Task<IReadOnlyList<ReleaseNote>> GetReleaseNotesAsync(string fullRepo, IReadOnlySet<string> issueNumbers, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        var notes = new List<ReleaseNote>();
+        foreach (var issueNumber in issueNumbers)
+        {
+            Issue issue;
+            try
+            {
+                issue = await client.Issue.Get(repoParts[0], repoParts[1], int.Parse(issueNumber, CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            }
+            catch (NotFoundException)
+            {
+                continue;
+            }
+
+            var match = _releaseNotesSectionPattern.Match(issue.Body ?? string.Empty);
+            if (match.Success)
+            {
+                notes.Add(new ReleaseNote
+                {
+                    IssueId = issueNumber,
+                    IssueTitle = issue.Title,
+                    IssueUrl = issue.HtmlUrl,
+                    Notes = match.Groups["content"].Value.Trim(),
+                });
+            }
+        }
+
+        return notes;
+    }
+
+    // creates a GitHub Release against an already-pushed tag. the release (unlike the tag itself) is what
+    // surfaces in the repo's Releases tab with rendered markdown notes.
+    public async Task CreateReleaseAsync(string fullRepo, string tagName, string title, string body, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        await client.Repository.Release.Create(repoParts[0], repoParts[1], new NewRelease(tagName)
+        {
+            Name = title,
+            Body = body,
+        }).ConfigureAwait(false);
+    }
+
+    public async Task<string> GetDefaultBranchAsync(string fullRepo, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        return (await client.Repository.Get(repoParts[0], repoParts[1]).ConfigureAwait(false)).DefaultBranch;
+    }
+
+    // swaps the repository's default branch - used when rolling over from a just-released release-x.x.x
+    // branch to the next one, since GitHub won't let a branch be deleted while it's still the default.
+    public async Task SetDefaultBranchAsync(string fullRepo, string branchName, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        await client.Repository.Edit(repoParts[0], repoParts[1], new RepositoryUpdate { Name = repoParts[1], DefaultBranch = branchName }).ConfigureAwait(false);
+    }
+
+    // GitHub doesn't retarget open PRs itself when their base branch is deleted - it just leaves them
+    // broken ("base branch was deleted", merge blocked) until someone manually points them somewhere
+    // else. Move them onto the new branch first: it's cut from the exact same commit as the one being
+    // deleted, so every PR's diff still makes sense against it.
+    public async Task RetargetOpenPullRequestsAsync(string fullRepo, string fromBranch, string toBranch, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        var openPullRequests = await client.PullRequest.GetAllForRepository(repoParts[0], repoParts[1],
+            new PullRequestRequest { State = ItemStateFilter.Open, Base = fromBranch }).ConfigureAwait(false);
+
+        foreach (var pullRequest in openPullRequests)
+        {
+            await client.PullRequest.Update(repoParts[0], repoParts[1], pullRequest.Number,
+                new PullRequestUpdate { Base = toBranch }).ConfigureAwait(false);
+        }
+    }
+
+    public async Task UpsertPrCommentAsync(string fullRepo, int prNumber, string body, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        var taggedBody = $"{PrCommentMarker}{Environment.NewLine}{body}";
+
+        var comments = await client.Issue.Comment.GetAllForIssue(repoParts[0], repoParts[1], prNumber).ConfigureAwait(false);
+        var existing = comments.FirstOrDefault(c => c.Body.Contains(PrCommentMarker, StringComparison.Ordinal));
+
+        if (existing != null)
+        {
+            await client.Issue.Comment.Update(repoParts[0], repoParts[1], existing.Id, taggedBody).ConfigureAwait(false);
+        }
+        else
+        {
+            await client.Issue.Comment.Create(repoParts[0], repoParts[1], prNumber, taggedBody).ConfigureAwait(false);
+        }
+    }
+}

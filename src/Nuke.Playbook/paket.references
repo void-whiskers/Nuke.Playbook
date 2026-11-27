@@ -1,0 +1,12 @@
+group external
+FIGlet.Net
+Tommy
+Octokit
+SimpleInjector
+System.IO.Abstractions
+
+group quality
+Microsoft.CodeAnalysis.NetAnalyzers
+Meziantou.Analyzer
+Microsoft.VisualStudio.Threading.Analyzers
+Microsoft.CodeAnalysis.BannedApiAnalyzers

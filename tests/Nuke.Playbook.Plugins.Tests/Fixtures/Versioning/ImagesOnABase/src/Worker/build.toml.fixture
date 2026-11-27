@@ -1,0 +1,9 @@
+[package]
+contents = 'Executable'
+
+[dotnet]
+selfContained = false
+targetFramework = 'net8.0'
+
+[docker]
+localBaseImage = 'dotnet'

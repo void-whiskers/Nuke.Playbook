@@ -1,0 +1,6 @@
+
+[docker]
+
+[package]
+contents='BaseImage'
+

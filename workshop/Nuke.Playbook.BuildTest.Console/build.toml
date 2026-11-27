@@ -1,0 +1,13 @@
+[package]
+contents = 'Executable'
+deploymentPackage=true
+
+[dotnet]
+selfContained = false
+targetFramework = 'net10.0'
+
+[docker]
+localBaseImage='dotnet-base-10'
+
+[octopus]
+projects = ['demo']

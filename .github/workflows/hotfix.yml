@@ -1,0 +1,31 @@
+name: Release-HotFix
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release-hotfix
+  cancel-in-progress: true
+
+jobs:
+  ubuntu-latest:
+    name: ubuntu-latest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: 'true'
+      - name: 'Cache: .nuke/temp, ~/.nuget/packages'
+        uses: actions/cache@v4
+        with:
+          path: |
+            .nuke/temp
+            ~/.nuget/packages
+          key: ${{ runner.os }}-${{ hashFiles('**/global.json', '**/*.csproj', '**/Directory.Packages.props') }}
+      - name: 'Run the build '
+        run: ./build.sh ReleaseHotFix
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
