@@ -24,7 +24,7 @@ internal sealed class BuildEnvironment : IBuildEnvironment
 
     public CiHost? Ci => this._build.Host switch
     {
-        GitHubActions github => new GitHubCiHost(github.Repository, github.RunId, github.RefName, github.HeadRef, github.BaseRef, github.PullRequestNumber, github.Token, github.RunLink()),
+        GitHubActions github => new GitHubCiHost(github.Repository, github.RunId, github.RefName, github.HeadRef, github.BaseRef, PullRequestNumberOf(github), github.Token, github.RunLink()),
         AzurePipelines azure => new AzureCiHost(azure.PullRequestId, azure.PullRequestSourceBranch, azure.PullRequestTargetBranch, azure.BuildId),
         _ => null,
     };
@@ -50,4 +50,7 @@ internal sealed class BuildEnvironment : IBuildEnvironment
         get => this._build.FinalMessage;
         set => this._build.FinalMessage = value;
     }
+
+    // Nuke reads the number from the event payload and throws for an event that has none, which is every push
+    internal static int? PullRequestNumberOf(GitHubActions github) => github.IsPullRequest ? github.PullRequestNumber : null;
 }
