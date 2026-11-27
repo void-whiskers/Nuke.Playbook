@@ -1,5 +1,6 @@
 using System.Reflection;
 using AwesomeAssertions;
+using Nuke.Common;
 using Nuke.Common.CI.GitHubActions;
 using Nuke.Playbook.Internal;
 
@@ -19,8 +20,15 @@ public sealed class BuildEnvironmentTests : IDisposable
     private readonly Dictionary<string, string?> _original = _variables.ToDictionary(v => v, Environment.GetEnvironmentVariable, StringComparer.Ordinal);
     private readonly List<string> _eventFiles = [];
 
+    // making a host registers it as Nuke's one (Host.Instance), and the rest of the test run would then read the CI environment through it (the git tests' branch
+    // becomes GITHUB_REF on a runner). The host is put back as it was.
+    private static readonly FieldInfo _nukeHost = typeof(Host).GetField("<Instance>k__BackingField", BindingFlags.Static | BindingFlags.NonPublic)!;
+    private readonly object? _hostBefore = _nukeHost.GetValue(null);
+
     public void Dispose()
     {
+        _nukeHost.SetValue(null, this._hostBefore);
+
         foreach (var (name, value) in this._original)
         {
             Environment.SetEnvironmentVariable(name, value);
