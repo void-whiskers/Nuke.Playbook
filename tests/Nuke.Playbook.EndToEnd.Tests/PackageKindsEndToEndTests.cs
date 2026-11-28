@@ -135,32 +135,6 @@ public class PackageKindsEndToEndTests
     }
 
     [Fact]
-    public void Analyser_IsBuiltOnItsOwnBeforeTheFormatterLoadsTheSolution()
-    {
-        using var scenario = Scenario(f => f.Edit("src/Lib/build.toml", ContentsAre("Analyser")));
-        scenario.Expecting("DotNetBuildAnalysers", "DotNetFormat", "DotNetCompile");
-
-        var result = this.Build(scenario);
-
-        var order = result.Targets.Keys.ToList();
-        order.IndexOf("DotNetBuildAnalysers").Should().BeLessThan(order.IndexOf("DotNetFormat"));
-        scenario.DotNet.Builds.First().Should().Be(scenario.Fixture.Root / ProjectFile, "the analyser project is built by itself first, then everything is compiled with the solution");
-        scenario.DotNet.Builds.Should().HaveCountGreaterThan(1);
-    }
-
-    [Fact]
-    public void ALibrary_HasNoAnalyserToBuildBeforeTheFormatter()
-    {
-        using var scenario = Scenario();
-        scenario.Expecting("DotNetFormat");
-
-        var result = this.Build(scenario);
-
-        result.StatusOf("DotNetBuildAnalysers").Should().Be("Skipped");
-        scenario.DotNet.Builds.Should().OnlyContain(b => b.ToString().EndsWith(".sln", StringComparison.Ordinal), "only the solution is built, in the compile step");
-    }
-
-    [Fact]
     public void Assembly_IsCompiledAndVersionedButNeverPacked()
     {
         using var scenario = Scenario(f => f.Edit("src/Lib/build.toml", ContentsAre("Assembly")));

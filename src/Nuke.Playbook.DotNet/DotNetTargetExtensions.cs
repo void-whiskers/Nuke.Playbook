@@ -49,13 +49,6 @@ public static class DotNetTargetExtensions
         return targetDefinition.OnlyWhenHasAction<DotnetPack>(c => c.ChangedPackableProjects(), $"has one or more {nameof(DotnetPack)} that are versioned");
     }
 
-    public static ITargetDefinition OnlyWhenDotnetAnalysers(this ITargetDefinition targetDefinition)
-    {
-        ArgumentNullException.ThrowIfNull(targetDefinition);
-
-        return targetDefinition.OnlyWhenHasAction<DotnetAnalyser>(c => c.AllAnalyserProjects(), $"has one or more {nameof(DotnetAnalyser)}");
-    }
-
     public static ITargetDefinition OnlyWhenDotnetUnitTests(this ITargetDefinition targetDefinition)
     {
         ArgumentNullException.ThrowIfNull(targetDefinition);

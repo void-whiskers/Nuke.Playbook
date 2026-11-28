@@ -5,7 +5,6 @@ internal interface IDotNetService
 {
     void CreateSolutions();
     void ApplyVersioning();
-    void BuildAnalysers();
     void Format(bool applyFixes);
     void Restore();
     void Compile();

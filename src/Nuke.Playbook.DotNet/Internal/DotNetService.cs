@@ -117,18 +117,6 @@ internal sealed class DotNetService : IDotNetService
         }
     }
 
-    // The formatter loads every project in the solution, and a project that references an analyser (or source generator) of this repository by project
-    // gets its code from the analyser's built output, which does not exist yet, as formatting comes before compiling. Each analyser is built here, and built
-    // again with everything else when the solution is compiled. Analysers that come from NuGet are restored by the restore, and need nothing here.
-    public void BuildAnalysers()
-    {
-        foreach (var analyser in this._buildContext.AllAnalyserProjects().SelectMany(i => i.Actions))
-        {
-            Log.Debug("Building analyser {analyser} for the formatter", analyser.Name);
-            this._cli.Build(analyser.ProjectFile, this._settings.Configuration);
-        }
-    }
-
     public void Format(bool applyFixes)
     {
         if (!this._cli.Format(Required(this._solutionState.BuildSolutionPath, "build"), verifyOnly: !applyFixes))
