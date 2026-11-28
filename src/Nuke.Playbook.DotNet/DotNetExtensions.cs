@@ -15,6 +15,12 @@ internal static class DotNetExtensions
         return context.BuildItems.WithAction<DotnetCompilation>();
     }
 
+    public static IReadOnlyCollection<VersionedBuildItem<DotnetAnalyser>> AllAnalyserProjects(this IBuildContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return context.BuildItems.WithAction<DotnetAnalyser>();
+    }
+
     public static IReadOnlyCollection<VersionedBuildItem<DotnetCompilation>> ChangedCompiledVersionedProjects(this IBuildContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

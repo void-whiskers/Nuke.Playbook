@@ -26,6 +26,16 @@ public interface IDotNet : ILint, ITest, IPaket, IDocker, IPlaybookPlugin<IDotNe
                 .ExecutesFromDi<IDotNetService>(s => s.CreateSolutions());
 
     [PublicAPI]
+    public Target DotNetBuildAnalysers =>
+        _ =>
+            _.Extends(this.Lint)
+                .After(this.DotNetRestore)
+                .Before(this.DotNetFormat)
+                .OnlyWhenPreparingABuild()
+                .OnlyWhenDotnetAnalysers()
+                .ExecutesFromDi<IDotNetService>(s => s.BuildAnalysers());
+
+    [PublicAPI]
     public Target DotNetFormat =>
         _ =>
             _.Extends(this.Lint)

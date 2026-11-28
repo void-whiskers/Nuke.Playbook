@@ -28,13 +28,13 @@ internal sealed class DotNetCli : IDotNetCli
         // comes straight after the subcommand - --severity takes several values, so a path after it would be read as one of them.
         if (verifyOnly)
         {
-            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity diagnostic --verify-no-changes", exitHandler: handler);
-            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity diagnostic --verify-no-changes", exitHandler: handler);
+            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity minimal --verify-no-changes", exitHandler: handler);
+            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity minimal --verify-no-changes", exitHandler: handler);
         }
         else
         {
-            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity diagnostic", exitHandler: handler);
-            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity diagnostic", exitHandler: handler);
+            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity minimal", exitHandler: handler);
+            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity minimal", exitHandler: handler);
         }
 
         return clean;

@@ -116,7 +116,7 @@ public class DotnetMetaTests
 
         outcome.HasErrors.Should().BeFalse();
         outcome.Only<DotnetCompilation>().Versioned.Should().BeTrue();
-        outcome.Only<DotnetPack>().Should().Match<DotnetPack>(p => (p is DotnetTool) == isTool && p.Name == "Lib");
+        outcome.Only<DotnetPack>().Should().Match<DotnetPack>(p => (p is DotnetTool) == isTool && (p is DotnetAnalyser) == !isTool && p.Name == "Lib");
     }
 
     [Theory]

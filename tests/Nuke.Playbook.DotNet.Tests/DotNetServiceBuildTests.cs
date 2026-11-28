@@ -131,6 +131,31 @@ public sealed class DotNetServiceBuildTests : IDisposable
 
         this._cli.Builds.Should().Equal(this.Temp / "build.sln");
     }
+    [Fact]
+    public void BuildAnalysers_BuildsEveryAnalyserOfTheRepositoryWhetherOrNotItChanged()
+    {
+        this.Items(
+            Item("Changed", $"{this._repo.Root}/src/Changed", new Version(1, 1, 0), new DotnetAnalyser { Name = "Changed", ProjectFile = this.Project("Changed") }),
+            Item("Same", $"{this._repo.Root}/src/Same", null, new DotnetAnalyser { Name = "Same", ProjectFile = this.Project("Same") }));
+
+        this.Service().BuildAnalysers();
+
+        this._cli.Builds.Should().BeEquivalentTo([this.Project("Changed"), this.Project("Same")]);
+    }
+
+    [Fact]
+    public void BuildAnalysers_LeavesOtherPackagesAlone()
+    {
+        this.Items(
+            Item("Lib", $"{this._repo.Root}/src/Lib", new Version(1, 1, 0), new DotnetPack { Name = "Lib", ProjectFile = this.Project("Lib") }),
+            Item("Tool", $"{this._repo.Root}/src/Tool", new Version(1, 1, 0), new DotnetTool { Name = "Tool", ProjectFile = this.Project("Tool") }),
+            Item("Analyser", $"{this._repo.Root}/src/Analyser", null, new DotnetAnalyser { Name = "Analyser", ProjectFile = this.Project("Analyser") }));
+
+        this.Service().BuildAnalysers();
+
+        this._cli.Builds.Should().Equal(this.Project("Analyser"));
+    }
+
 
     [Fact]
     public void Publish_PublishesOnlyTheProjectsThatChanged()
