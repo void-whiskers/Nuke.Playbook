@@ -87,7 +87,7 @@ public sealed class DotnetComponent : IVersionActions
                 // ship inside the package referencing it is an Assembly instead.
                 if (!PaketIsInvalidFor(context, "analyser"))
                 {
-                    AddPackActions(context, projectFile, new DotnetPack { ProjectFile = projectFile, Name = context.File.Name });
+                    AddPackActions(context, projectFile, new DotnetAnalyser { ProjectFile = projectFile, Name = context.File.Name });
                 }
 
                 break;
