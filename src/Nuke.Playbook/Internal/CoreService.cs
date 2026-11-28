@@ -379,6 +379,16 @@ internal sealed class CoreService : ICoreService
         };
 
         var buildData = this.ReadTagData(tagName);
+
+        // A missing tag reads as an empty one, and an empty one releases nothing, with no error: the versioning pull request is built while the release
+        // candidate is still running and finds no record of it, or the release finds no record of the versioning pull request. Both are stopped here.
+        if (buildData.Components.Count == 0)
+        {
+            throw new ReleaseWorkflowException(this._buildContext.BuildType == BuildType.VersioningPullRequest
+                ? $"The release candidate has not recorded what it built: the tag '{tagName}' is missing or empty. Wait for the build of {this._buildContext.PullRequest!.Source} to finish and pass, then build this pull request again."
+                : $"The versioning pull request has not recorded what to release: the tag '{tagName}' is missing or empty. Build the pull request from the release branch into {this._buildContext.BaseBranch} and wait for it to pass.");
+        }
+
         // parse the json and map onto base versions only updating things that have actually changed - the
         // tag was written by an RC build, so its versions still carry the RC's prerelease suffix, which
         // needs stripping here so the versioning PR (and the release it feeds) land on the real version

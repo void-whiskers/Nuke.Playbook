@@ -39,6 +39,39 @@ public class ReleaseFailureEndToEndTests
         return scenario;
     }
 
+    [Fact]
+    public void VersioningPullRequest_BuiltBeforeTheCandidateHasRecordedItsComponents_FailsAndRecordsNothingToRelease()
+    {
+        using var scenario = new PackageScenario();
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+
+        var result = this.Run(scenario.PullRequestBuild("release-1.1.0", "main", number: 7).ExpectingFailure("CoreBoot"));
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("The release candidate has not recorded what it built").And.Contain("1.1.0-components").And.Contain("release-1.1.0");
+        scenario.Fixture.Git.GetTagRefs("vnext-*").Should().BeEmpty("a release must not be set up from nothing: the next build would promote nothing and succeed");
+    }
+
+    [Fact]
+    public void Promote_WhenTheVersioningPullRequestRecordedNoComponents_FailsInsteadOfPromotingNothing()
+    {
+        using var scenario = new PackageScenario();
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+
+        scenario.Fixture.Git.SeedTag("vnext-1.1.0", PackageScenario.ComponentVersions("1.1.0", []));
+
+        var result = this.Run(scenario.PushBuild("main", runId: 103).ExpectingFailure("CoreBoot"), PlaybookTarget.Promote);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("The versioning pull request has not recorded what to release").And.Contain("vnext-1.1.0");
+        var git = scenario.Fixture.Git;
+        git.GetTagsMergedInto("main").Should().NotContain("1.1.0", "nothing is tagged as released");
+        scenario.Fixture.Github.CreateReleaseCalls.Should().BeEmpty();
+        scenario.Fixture.Github.SetDefaultBranchCalls.Should().BeEmpty();
+    }
+
     private static bool IsTheNextReleaseBranch(string refSpec) => refSpec.EndsWith("refs/heads/release-1.2.0", StringComparison.Ordinal);
 
     [Fact]
