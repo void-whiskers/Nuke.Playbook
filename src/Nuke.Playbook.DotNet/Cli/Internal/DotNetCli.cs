@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text.RegularExpressions;
 using Nuke.Common;
 using Nuke.Common.IO;
 using Nuke.Common.Tooling;
@@ -50,13 +51,55 @@ internal sealed class DotNetCli : IDotNetCli
         }
         else
         {
+            // what went wrong is a line of the form "path(line,col): error CODE: message", and those are what the build's closing summary should hold, not the lines
+            // around them: the workspace warning is noise (see above), so it is only kept in the log at debug
+            var workspace = Environment.GetEnvironmentVariable("GITHUB_WORKSPACE");
             foreach (var (type, text) in output)
             {
-                ProcessTasks.DefaultLogger(type, text);
+                if (text.Contains(WorkspaceWarning, StringComparison.Ordinal))
+                {
+                    Log.Debug("dotnet format: {text}", text);
+                }
+                else if (TidyDiagnostic(text, workspace) is { } diagnostic)
+                {
+                    Log.Error("{diagnostic}", diagnostic);
+                }
+                else
+                {
+                    ProcessTasks.DefaultLogger(type, text);
+                }
             }
         }
 
         return clean;
+    }
+
+    private const string WorkspaceWarning = "Warnings were encountered while loading the workspace";
+
+    private static readonly Regex _diagnosticPattern = new(
+        @"^(?<location>.+\(\d+,\d+\)): (?<severity>error|warning) (?<code>\S+): (?<message>.*?)(?: \[[^\]]+\.(?:cs|vb|fs)proj\])?\s*$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    /// <summary>
+    /// A formatter diagnostic as one short line: the file relative to the repository (when its folder is known) without the project it was found through,
+    /// or null when the line is not a diagnostic.
+    /// </summary>
+    internal static string? TidyDiagnostic(string line, string? workspace)
+    {
+        var match = _diagnosticPattern.Match(line.Trim());
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var location = match.Groups["location"].Value;
+        if (!string.IsNullOrEmpty(workspace) && location.StartsWith(workspace.TrimEnd('/') + "/", StringComparison.Ordinal))
+        {
+            location = location[(workspace.TrimEnd('/').Length + 1)..];
+        }
+
+        return $"{location}: {match.Groups["severity"].Value} {match.Groups["code"].Value}: {match.Groups["message"].Value}";
     }
 
     public void Restore(AbsolutePath solutionPath)
