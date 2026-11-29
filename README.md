@@ -48,7 +48,7 @@ contents = 'Library'
 1. Install the Nuke global tool (`dotnet tool install Nuke.GlobalTool --global`), create the build project with `nuke :setup` and list the plugins you want. See [Getting started](docs/getting-started.md).
 2. Add a `build.toml` beside each project. See [Meta files](docs/meta-files.md).
 3. Run `nuke` locally. Nothing is pushed or deployed unless you ask for it with a `--local*` flag. See [Configuration](docs/configuration.md).
-4. Add the workflows. How branches, versions and releases fit together is in [The release flow](docs/release-flow.md).
+4. Add the workflows and set up the repository ([GitHub setup](docs/github-setup.md)). How branches, versions and releases fit together is in [The release flow](docs/release-flow.md).
 
 ## Documentation
 
@@ -56,6 +56,7 @@ contents = 'Library'
 |---|---|
 | [Getting started](docs/getting-started.md) | The build project, which packages to reference, the workflows, first run |
 | [Meta files](docs/meta-files.md) | Every `build.toml` table and key, with examples for each kind of component |
+| [GitHub setup](docs/github-setup.md) | The repository settings, secrets, environment and rulesets the release flow needs, using this repository as the example |
 | [The release flow](docs/release-flow.md) | Branches, version numbers, release candidates, promotion, hotfixes, major releases, release notes |
 | [Configuration](docs/configuration.md) | Parameters, environment variables, secrets, and the `--local*` flags |
 | [Plugins](docs/plugins.md) | What each plugin adds: its interface, targets and requirements |

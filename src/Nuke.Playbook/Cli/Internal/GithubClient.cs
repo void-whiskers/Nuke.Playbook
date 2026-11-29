@@ -175,6 +175,17 @@ internal sealed class GithubClient : IGithubClient
         await client.Repository.Edit(repoParts[0], repoParts[1], new RepositoryUpdate { Name = repoParts[1], DefaultBranch = branchName }).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<int>> GetOpenPullRequestNumbersAsync(string fullRepo, string baseBranch, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        var openPullRequests = await client.PullRequest.GetAllForRepository(repoParts[0], repoParts[1],
+            new PullRequestRequest { State = ItemStateFilter.Open, Base = baseBranch }).ConfigureAwait(false);
+
+        return [.. openPullRequests.Select(p => p.Number)];
+    }
+
     // GitHub doesn't retarget open PRs itself when their base branch is deleted - it just leaves them
     // broken ("base branch was deleted", merge blocked) until someone manually points them somewhere
     // else. Move them onto the new branch first: it's cut from the exact same commit as the one being
@@ -192,6 +203,58 @@ internal sealed class GithubClient : IGithubClient
             await client.PullRequest.Update(repoParts[0], repoParts[1], pullRequest.Number,
                 new PullRequestUpdate { Base = toBranch }).ConfigureAwait(false);
         }
+    }
+
+    public async Task<MergeOutcome> MergeBranchAsync(string fullRepo, string intoBranch, string fromBranch, string message, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        try
+        {
+            // the API answers 204, which Octokit gives as null, when the branch already holds everything
+            var merge = await client.Repository.Merging.Create(repoParts[0], repoParts[1], new NewMerge(intoBranch, fromBranch) { CommitMessage = message }).ConfigureAwait(false);
+            return merge == null ? MergeOutcome.AlreadyUpToDate : MergeOutcome.Merged;
+        }
+        catch (ApiException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            return MergeOutcome.Conflict;
+        }
+    }
+
+    public async Task<bool> CreateBranchAsync(string fullRepo, string newBranch, string fromBranch, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        var source = await client.Git.Reference.Get(repoParts[0], repoParts[1], $"heads/{fromBranch}").ConfigureAwait(false);
+        try
+        {
+            await client.Git.Reference.Create(repoParts[0], repoParts[1], new NewReference($"refs/heads/{newBranch}", source.Object.Sha)).ConfigureAwait(false);
+            return true;
+        }
+        catch (ApiValidationException)
+        {
+            // "Reference already exists"
+            return false;
+        }
+    }
+
+    public async Task<int> CreatePullRequestAsync(string fullRepo, string headBranch, string baseBranch, string title, string body, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        var pullRequest = await client.PullRequest.Create(repoParts[0], repoParts[1], new NewPullRequest(title, headBranch, baseBranch) { Body = body }).ConfigureAwait(false);
+        return pullRequest.Number;
+    }
+
+    public async Task ApprovePullRequestAsync(string fullRepo, int prNumber, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        await client.PullRequest.Review.Create(repoParts[0], repoParts[1], prNumber, new PullRequestReviewCreate { Event = PullRequestReviewEvent.Approve }).ConfigureAwait(false);
     }
 
     public async Task UpsertPrCommentAsync(string fullRepo, int prNumber, string body, string gitHubToken)

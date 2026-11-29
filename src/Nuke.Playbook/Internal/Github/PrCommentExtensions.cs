@@ -14,6 +14,12 @@ internal static class PrCommentExtensions
     private const string TestingPlaceholder = "{{Testing}}";
     private const string OctopusReleasesPlaceholder = "{{OctopusReleases}}";
     private const string BuildNumberPlaceholder = "{{BuildNumber}}";
+    private const string OldBranchPlaceholder = "{{OldBranch}}";
+    private const string NewBranchPlaceholder = "{{NewBranch}}";
+    private const string VersionPlaceholder = "{{Version}}";
+    private const string ReleasePlaceholder = "{{Release}}";
+    private const string SourcePlaceholder = "{{Source}}";
+    private const string BranchPlaceholder = "{{Branch}}";
 
     /// <summary>
     /// Renders the body of the automated PR comment from the "completed_build.md"/"failed_build.md"
@@ -73,6 +79,28 @@ internal static class PrCommentExtensions
             .Replace(TestingPlaceholder, WrapInDetails("Testing", StatusEmoji(testingHasIssues), testingHasIssues, testingBody), StringComparison.Ordinal)
             .Replace(OctopusReleasesPlaceholder, WrapInDetails("Octopus Releases", "🐙", open: true, octopusBody), StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// The comment a pull request gets when a release was cut without it and the branch it was based on was retired: it replaces the build's comment, and says
+    /// the request now points at <paramref name="newBranch"/> and that the branch has to be merged into it before the request can merge.
+    /// </summary>
+    public static string ToRetargetedComment<T>(string oldBranch, string newBranch, Tone tone)
+        where T : IEmbeddedResourceMarker =>
+        EmbeddedResources.GetResource<T>($"{tone}.retargeted_pr.md")
+            .Replace(OldBranchPlaceholder, oldBranch, StringComparison.Ordinal)
+            .Replace(NewBranchPlaceholder, newBranch, StringComparison.Ordinal);
+
+    /// <summary>
+    /// The body of the pull request opened when a released hotfix conflicts with the release under development: it says which hotfix, which branches, and that the
+    /// conflicts are for the reader to resolve (the pull request cannot merge until they are), how to do it on <paramref name="branch"/>, and that it is then merged with a merge commit, so the hotfix is not merged again later.
+    /// </summary>
+    public static string ToHotfixMergeComment<T>(string version, string release, string source, string branch, Tone tone)
+        where T : IEmbeddedResourceMarker =>
+        EmbeddedResources.GetResource<T>($"{tone}.hotfix_merge_pr.md")
+            .Replace(VersionPlaceholder, version, StringComparison.Ordinal)
+            .Replace(ReleasePlaceholder, release, StringComparison.Ordinal)
+            .Replace(SourcePlaceholder, source, StringComparison.Ordinal)
+            .Replace(BranchPlaceholder, branch, StringComparison.Ordinal);
 
     private static string TemplateName(bool isSucceeding, BuildType buildType, Tone tone) =>
         isSucceeding switch

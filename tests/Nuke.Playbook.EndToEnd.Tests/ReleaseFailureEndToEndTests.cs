@@ -72,6 +72,38 @@ public class ReleaseFailureEndToEndTests
         scenario.Fixture.Github.SetDefaultBranchCalls.Should().BeEmpty();
     }
 
+    [Fact]
+    public void VersioningPullRequest_WhenAHotfixWasReleasedAfterTheReleaseWasCut_FailsAndSaysToMergeTheBaseBranchIn()
+    {
+        using var scenario = new PackageScenario();
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+        this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DotNetNugetPush")).ExitCode.Should().Be(0);
+        scenario.Fixture.Git.AncestorResult = false;
+
+        var result = this.Run(scenario.PullRequestBuild("release-1.1.0", "main", number: 7).ExpectingFailure("CoreBoot"));
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("release-1.1.0 does not have everything that is on main").And.Contain("Merge main into release-1.1.0");
+        scenario.Fixture.Git.GetTagRefs("vnext-*").Should().BeEmpty("a release must not be set up from a branch that is missing a hotfix");
+    }
+
+    [Fact]
+    public void VersioningPullRequest_WhenGitCannotSayWhetherTheReleaseHasTheBaseBranch_FailsRatherThanGoingAheadUnchecked()
+    {
+        using var scenario = new PackageScenario();
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+        this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DotNetNugetPush")).ExitCode.Should().Be(0);
+        scenario.Fixture.Git.AncestorResult = null;
+
+        var result = this.Run(scenario.PullRequestBuild("release-1.1.0", "main", number: 7).ExpectingFailure("CoreBoot"));
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("Git could not compare release-1.1.0 with main").And.Contain("fetched in full");
+        scenario.Fixture.Git.GetTagRefs("vnext-*").Should().BeEmpty("a release is not set up when it cannot be checked");
+    }
+
     private static bool IsTheNextReleaseBranch(string refSpec) => refSpec.EndsWith("refs/heads/release-1.2.0", StringComparison.Ordinal);
 
     [Fact]

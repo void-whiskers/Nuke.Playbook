@@ -35,8 +35,23 @@ public interface IGithubClient
 
     Task SetDefaultBranchAsync(string fullRepo, string branchName, string gitHubToken);
 
+    /// <summary>The numbers of the open pull requests whose base is baseBranch.</summary>
+    Task<IReadOnlyList<int>> GetOpenPullRequestNumbersAsync(string fullRepo, string baseBranch, string gitHubToken);
+
     /// <summary>Retargets every open PR based on fromBranch onto toBranch (used when fromBranch is about to be deleted).</summary>
     Task RetargetOpenPullRequestsAsync(string fullRepo, string fromBranch, string toBranch, string gitHubToken);
+
+    /// <summary>Merges fromBranch into intoBranch on GitHub, with a merge commit carrying message. A conflict is an outcome, not an error.</summary>
+    Task<MergeOutcome> MergeBranchAsync(string fullRepo, string intoBranch, string fromBranch, string message, string gitHubToken);
+
+    /// <summary>Makes newBranch from the tip of fromBranch. False when newBranch already exists.</summary>
+    Task<bool> CreateBranchAsync(string fullRepo, string newBranch, string fromBranch, string gitHubToken);
+
+    /// <summary>Opens a pull request from headBranch into baseBranch and gives its number.</summary>
+    Task<int> CreatePullRequestAsync(string fullRepo, string headBranch, string baseBranch, string title, string body, string gitHubToken);
+
+    /// <summary>Approves a pull request as the owner of the token.</summary>
+    Task ApprovePullRequestAsync(string fullRepo, int prNumber, string gitHubToken);
 
     /// <summary>One comment per PR - updates the existing marked comment in place if found, otherwise creates one.</summary>
     Task UpsertPrCommentAsync(string fullRepo, int prNumber, string body, string gitHubToken);

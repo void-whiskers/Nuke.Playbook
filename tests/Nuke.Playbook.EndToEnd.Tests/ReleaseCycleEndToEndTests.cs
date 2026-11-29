@@ -1,7 +1,10 @@
 using System;
 using System.Linq;
+using System.Net;
 using AwesomeAssertions;
+using Nuke.Playbook.Cli;
 using Nuke.Playbook.TestHelpers.Fakes;
+using Octokit;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -205,5 +208,139 @@ public class ReleaseCycleEndToEndTests
         scenario.Fixture.Git.PushCalls.Should().NotContain(p => p.RefSpec.StartsWith("HEAD:", StringComparison.Ordinal), "the next release branch already exists");
         scenario.Fixture.Github.SetDefaultBranchCalls.Should().BeEmpty("it is already the default branch");
         scenario.Fixture.Github.CreateReleaseCalls.Should().ContainSingle().Which.Tag.Should().Be("1.1.1");
+    }
+
+    [Fact]
+    public void MinorRelease_RetargetsTheOpenPullRequestsAndTellsThemToMergeTheNewBranch()
+    {
+        using var scenario = new PackageScenario();
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+        scenario.Fixture.Github.OpenPullRequests["release-1.1.0"] = [11, 12];
+        this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DotNetNugetPack", "DotNetNugetPush", "CoreWorkflowTasks")).ExitCode.Should().Be(0);
+        this.Run(scenario.PullRequestBuild("release-1.1.0", "main", number: 7).Expecting("CoreWorkflowTasks")).ExitCode.Should().Be(0);
+        scenario.Fixture.Github.UpsertCommentCalls.Should().NotContain(c => c.PrNumber == 11 || c.PrNumber == 12, "the builds so far were for other pull requests");
+
+        var release = this.Run(scenario.PushBuild("main", runId: 103).Expecting("DotNetPromote", "CoreWorkflowTasks"), PlaybookTarget.Promote);
+
+        release.ExitCode.Should().Be(0, release.Log);
+        var github = scenario.Fixture.Github;
+        github.RetargetCalls.Should().Equal([("release-1.1.0", "release-1.2.0")]);
+        github.OpenPullRequests.Should().ContainKey("release-1.2.0").WhoseValue.Should().Equal(11, 12);
+        foreach (var number in new[] { 11, 12 })
+        {
+            var body = github.UpsertCommentCalls.Should().ContainSingle(c => c.PrNumber == number).Which.Body;
+            body.Should().Contain("release-1.1.0").And.Contain("git merge origin/release-1.2.0").And.NotContain("{{", "every placeholder is filled in");
+        }
+
+        scenario.Fixture.Git.RemoteBranches.Should().BeEquivalentTo(["release-1.2.0"]);
+        github.MergeCalls.Should().BeEmpty("only a hotfix is merged into the release under development");
+    }
+
+    [Fact]
+    public void MajorRelease_RetargetsTheOpenPullRequestsAndTellsThemToMergeTheNewBranch()
+    {
+        using var scenario = new PackageScenario();
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+        scenario.Fixture.Github.OpenPullRequests["release-1.1.0"] = [31];
+
+        var result = this.Run(scenario.ReleaseMajorWorkflow(), PlaybookTarget.ReleaseMajor);
+
+        result.ExitCode.Should().Be(0, result.Log);
+        var github = scenario.Fixture.Github;
+        github.RetargetCalls.Should().Equal([("release-1.1.0", "release-2.0.0")]);
+        var body = github.UpsertCommentCalls.Should().ContainSingle(c => c.PrNumber == 31).Which.Body;
+        body.Should().Contain("release-1.1.0").And.Contain("git merge origin/release-2.0.0").And.NotContain("{{");
+    }
+
+    [Fact]
+    public void HotFixRelease_LeavesTheOpenPullRequestsOfTheReleaseUnderDevelopmentAlone()
+    {
+        using var scenario = new PackageScenario(releasedVersion: "1.1.0");
+        scenario.Fixture.Git.RemoteBranches = ["release-1.2.0", "release-1.1.1"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.2.0";
+        scenario.Fixture.Github.OpenPullRequests["release-1.2.0"] = [21];
+        scenario.Fixture.Github.OpenPullRequests["release-1.1.1"] = [22];
+        this.Run(scenario.PushBuild("release-1.1.1", runId: 101).Expecting("DotNetNugetPack", "DotNetNugetPush", "CoreWorkflowTasks")).ExitCode.Should().Be(0);
+        this.Run(scenario.PullRequestBuild("release-1.1.1", "main", number: 9).Expecting("CoreWorkflowTasks")).ExitCode.Should().Be(0);
+
+        var release = this.Run(scenario.PushBuild("main", runId: 103).Expecting("DotNetPromote", "CoreWorkflowTasks"), PlaybookTarget.Promote);
+
+        release.ExitCode.Should().Be(0, release.Log);
+        scenario.Fixture.Github.RetargetCalls.Should().BeEmpty("a hotfix does not replace the release under development, and nothing moves onto it");
+        scenario.Fixture.Github.UpsertCommentCalls.Should().NotContain(c => c.PrNumber == 21 || c.PrNumber == 22);
+    }
+
+    // a hotfix 1.1.1 released while release-1.2.0 is under development, as it stands when the promote workflow runs on main
+    private PackageScenario HotFixReadyToPromote()
+    {
+        var scenario = new PackageScenario(releasedVersion: "1.1.0");
+        scenario.Fixture.Git.RemoteBranches = ["release-1.2.0", "release-1.1.1"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.2.0";
+        this.Run(scenario.PushBuild("release-1.1.1", runId: 101).Expecting("DotNetNugetPack", "DotNetNugetPush", "CoreWorkflowTasks")).ExitCode.Should().Be(0);
+        this.Run(scenario.PullRequestBuild("release-1.1.1", "main", number: 9).Expecting("CoreWorkflowTasks")).ExitCode.Should().Be(0);
+        return scenario;
+    }
+
+    [Fact]
+    public void HotFixRelease_IsMergedIntoTheOpenReleaseBranchByTheBot()
+    {
+        using var scenario = this.HotFixReadyToPromote();
+
+        var release = this.Run(scenario.PushBuild("main", runId: 103).Expecting("DotNetPromote", "CoreWorkflowTasks"), PlaybookTarget.Promote);
+
+        release.ExitCode.Should().Be(0, release.Log);
+        var github = scenario.Fixture.Github;
+        github.MergeCalls.Should().Equal([("release-1.2.0", "main", "Automated: sync hotfix 1.1.1 to current release", "repo-token")]);
+        github.CreatePullRequestCalls.Should().BeEmpty("it merged cleanly");
+        github.CreateBranchCalls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void HotFixRelease_ThatConflicts_OpensAPullRequestFromABranchOfMainAndApprovesItAsActions()
+    {
+        using var scenario = this.HotFixReadyToPromote();
+        scenario.Fixture.Github.MergeResult = MergeOutcome.Conflict;
+
+        var release = this.Run(scenario.PushBuild("main", runId: 103).Expecting("DotNetPromote", "CoreWorkflowTasks"), PlaybookTarget.Promote);
+
+        release.ExitCode.Should().Be(0, release.Log);
+        var github = scenario.Fixture.Github;
+        github.CreateBranchCalls.Should().Equal([("hotfix-merge/1.1.1-into-release-1.2.0", "main", "repo-token")]);
+        var pullRequest = github.CreatePullRequestCalls.Should().ContainSingle().Which;
+        pullRequest.Title.Should().Be("Automated: sync hotfix 1.1.1 to current release", "the pull request is merged with its title as the commit message");
+        pullRequest.Head.Should().Be("hotfix-merge/1.1.1-into-release-1.2.0");
+        pullRequest.Base.Should().Be("release-1.2.0");
+        pullRequest.Token.Should().Be("repo-token", "a pull request opened with the build's own token would not start the checks it needs to merge");
+        pullRequest.Body.Should().Contain("merge commit").And.Contain("conflict").And.Contain("git merge origin/release-1.2.0").And.Contain("hotfix-merge/1.1.1-into-release-1.2.0");
+        github.ApproveCalls.Should().Equal([(pullRequest.Number, "ci-token")]);
+    }
+
+    [Fact]
+    public void HotFixRelease_WhenActionsMayNotApprove_StillSucceedsAndLeavesTheApprovalToAPerson()
+    {
+        using var scenario = this.HotFixReadyToPromote();
+        scenario.Fixture.Github.MergeResult = MergeOutcome.Conflict;
+        scenario.Fixture.Github.ApproveFailure = new ApiException("GitHub Actions is not permitted to approve pull requests", HttpStatusCode.Forbidden);
+
+        var release = this.Run(scenario.PushBuild("main", runId: 103).Expecting("DotNetPromote", "CoreWorkflowTasks"), PlaybookTarget.Promote);
+
+        release.ExitCode.Should().Be(0, release.Log);
+        scenario.Fixture.Github.CreatePullRequestCalls.Should().ContainSingle();
+        release.Log.Should().Contain("Could not approve pull request");
+    }
+
+    [Fact]
+    public void HotFixRelease_ThatTheOpenReleaseAlreadyHas_OpensNothing()
+    {
+        using var scenario = this.HotFixReadyToPromote();
+        scenario.Fixture.Github.MergeResult = MergeOutcome.AlreadyUpToDate;
+
+        var release = this.Run(scenario.PushBuild("main", runId: 103).Expecting("DotNetPromote", "CoreWorkflowTasks"), PlaybookTarget.Promote);
+
+        release.ExitCode.Should().Be(0, release.Log);
+        scenario.Fixture.Github.CreatePullRequestCalls.Should().BeEmpty();
+        scenario.Fixture.Github.CreateBranchCalls.Should().BeEmpty();
     }
 }

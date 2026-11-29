@@ -32,6 +32,12 @@ jobs:
       contents: write        
       pull-requests: write
     steps:
+      # workflow_dispatch runs on whichever branch was picked, and the default branch is a release branch: this one only makes sense from the main line
+      - name: 'Only run from main or master'
+        if: github.ref_name != 'main' && github.ref_name != 'master'
+        run: |
+          echo "::error::This workflow has to be run from main or master, not ${{ github.ref_name }}. Pick the branch when you run it."
+          exit 1
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

@@ -41,7 +41,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          fetch-tags: 'true'     
+          fetch-tags: 'true'
+          # the bot's token, so the pushes that end a release (the next release branch, deleting the released one) are the bot's, which the rulesets let through
+          token: ${{ secrets.REPO_TOKEN }}
       # Base images are built with --load and the app images build FROM them, which only the docker driver can see (the
       # docker-container driver would look for them in the registry). The docker driver only supports --cache-to with
       # the containerd image store, and it reaches the e2e tests' registry on 127.0.0.1 through the host daemon.

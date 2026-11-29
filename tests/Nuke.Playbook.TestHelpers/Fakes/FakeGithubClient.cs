@@ -18,6 +18,10 @@ public sealed class FakeGithubClient : IGithubClient
     private readonly List<IReadOnlySet<string>> _releaseNoteRequests = [];
     private readonly List<(string From, string To)> _retargetCalls = [];
     private readonly List<string> _setDefaultBranchCalls = [];
+    private readonly List<(string Into, string From, string Message, string Token)> _mergeCalls = [];
+    private readonly List<(string Branch, string From, string Token)> _createBranchCalls = [];
+    private readonly List<(int Number, string Head, string Base, string Title, string Body, string Token)> _createPullRequestCalls = [];
+    private readonly List<(int Number, string Token)> _approveCalls = [];
     private readonly List<(int PrNumber, string Body)> _upsertCommentCalls = [];
     public IReadOnlySet<string> PrReferencedIssues { get; set; } = new HashSet<string>(StringComparer.Ordinal);
     public IReadOnlySet<string> PrLabels { get; set; } = new HashSet<string>(StringComparer.Ordinal);
@@ -38,8 +42,22 @@ public sealed class FakeGithubClient : IGithubClient
 
     public IReadOnlyCollection<(string Tag, string Title, string Body)> CreateReleaseCalls => this._createReleaseCalls;
     public IReadOnlyCollection<string> SetDefaultBranchCalls => this._setDefaultBranchCalls;
+    /// <summary>The numbers of the open pull requests, by the branch they are based on. A retarget moves them to the new base, as GitHub does.</summary>
+    public IDictionary<string, List<int>> OpenPullRequests { get; } = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+
     public IReadOnlyCollection<(string From, string To)> RetargetCalls => this._retargetCalls;
     public IReadOnlyCollection<(int PrNumber, string Body)> UpsertCommentCalls => this._upsertCommentCalls;
+
+    /// <summary>What merging a branch comes to; <see cref="MergeOutcome.Merged"/> unless a test says otherwise.</summary>
+    public MergeOutcome MergeResult { get; set; } = MergeOutcome.Merged;
+
+    /// <summary>Makes approving a pull request fail, as it does when the repository does not let Actions approve.</summary>
+    public Exception? ApproveFailure { get; set; }
+
+    public IReadOnlyCollection<(string Into, string From, string Message, string Token)> MergeCalls => this._mergeCalls;
+    public IReadOnlyCollection<(string Branch, string From, string Token)> CreateBranchCalls => this._createBranchCalls;
+    public IReadOnlyCollection<(int Number, string Head, string Base, string Title, string Body, string Token)> CreatePullRequestCalls => this._createPullRequestCalls;
+    public IReadOnlyCollection<(int Number, string Token)> ApproveCalls => this._approveCalls;
 
     public Task<IReadOnlySet<string>> GetPrReferencedIssuesAsync(string fullRepo, int prNumber, string gitHubToken) =>
         Task.FromResult(this.PrReferencedIssues);
@@ -87,10 +105,54 @@ public sealed class FakeGithubClient : IGithubClient
         return Task.CompletedTask;
     }
 
+    public Task<IReadOnlyList<int>> GetOpenPullRequestNumbersAsync(string fullRepo, string baseBranch, string gitHubToken) =>
+        Task.FromResult<IReadOnlyList<int>>(this.OpenPullRequests.TryGetValue(baseBranch, out var numbers) ? [.. numbers] : []);
+
     public Task RetargetOpenPullRequestsAsync(string fullRepo, string fromBranch, string toBranch, string gitHubToken)
     {
         this._retargetCalls.Add((fromBranch, toBranch));
+        if (this.OpenPullRequests.TryGetValue(fromBranch, out var moved))
+        {
+            this.OpenPullRequests.Remove(fromBranch);
+            this.OpenPullRequests.TryAdd(toBranch, []);
+            this.OpenPullRequests[toBranch].AddRange(moved);
+        }
+
         FakeLog.Did("github", $"retarget open pull requests {fromBranch} to {toBranch}");
+        return Task.CompletedTask;
+    }
+
+    public Task<MergeOutcome> MergeBranchAsync(string fullRepo, string intoBranch, string fromBranch, string message, string gitHubToken)
+    {
+        this._mergeCalls.Add((intoBranch, fromBranch, message, gitHubToken));
+        FakeLog.Did("github", $"merge {fromBranch} into {intoBranch}: {this.MergeResult}");
+        return Task.FromResult(this.MergeResult);
+    }
+
+    public Task<bool> CreateBranchAsync(string fullRepo, string newBranch, string fromBranch, string gitHubToken)
+    {
+        this._createBranchCalls.Add((newBranch, fromBranch, gitHubToken));
+        FakeLog.Did("github", $"create branch {newBranch} from {fromBranch}");
+        return Task.FromResult(true);
+    }
+
+    public Task<int> CreatePullRequestAsync(string fullRepo, string headBranch, string baseBranch, string title, string body, string gitHubToken)
+    {
+        var number = 900 + this._createPullRequestCalls.Count;
+        this._createPullRequestCalls.Add((number, headBranch, baseBranch, title, body, gitHubToken));
+        FakeLog.Did("github", $"open pull request {number} from {headBranch} into {baseBranch}");
+        return Task.FromResult(number);
+    }
+
+    public Task ApprovePullRequestAsync(string fullRepo, int prNumber, string gitHubToken)
+    {
+        if (this.ApproveFailure != null)
+        {
+            return Task.FromException(this.ApproveFailure);
+        }
+
+        this._approveCalls.Add((prNumber, gitHubToken));
+        FakeLog.Did("github", $"approve pull request {prNumber}");
         return Task.CompletedTask;
     }
 
