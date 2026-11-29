@@ -1,0 +1,12 @@
+[package]
+contents='Assembly'
+
+[dotnet]
+targetFramework='net10.0'
+
+[ef]
+databaseName='Nuke.Playbook.BuildTest.Database.Postgres'
+contextName='MyContext'
+contextFolder='Context'
+modelsFolder='Context/Models'
+schemas=['demo']

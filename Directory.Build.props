@@ -1,0 +1,49 @@
+<Project>
+    <PropertyGroup>
+        <LangVersion>latest</LangVersion>
+        <PackageProjectUrl>https://github.com/somecomapny/somerepo</PackageProjectUrl>
+        <Copyright>Copyright © 2019</Copyright>
+        <IsRoslynComponent>true</IsRoslynComponent>
+        <Company>SomeCompany</Company>
+        <Authors>Some Developers</Authors>
+        <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+        <NoDefaultLaunchSettingsFile>true</NoDefaultLaunchSettingsFile>
+        <Nullable>enable</Nullable>
+        <!-- the SDK-bundled NetAnalyzers (10.x) fixers need System.Composition.AttributedModel 10.0.0.14, which Rider cannot load; the pinned package is used instead -->
+        <EnableNETAnalyzers>false</EnableNETAnalyzers>
+        <!-- .editorconfig style rules (IDE*) are build diagnostics, so warnings-as-errors enforces them -->
+        <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+        <AnalysisMode>AllEnabledByDefault</AnalysisMode>
+        <AnalysisLevel>latest</AnalysisLevel>
+        <GenerateDocumentationFile>true</GenerateDocumentationFile>
+        <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+        <!--
+        Every suppressed diagnostic says why (engram standards/coding/csharp.md). Anything narrower than a whole code base is suppressed at the
+        site with a SuppressMessage and a justification, or in .editorconfig for a folder (tests/ for CA1707), not here.
+        -->
+        <NoWarn>$(NoWarn);CS1591</NoWarn> <!-- the public plugin API is documented selectively: ~960 public members have no XML doc and a doc per member would add noise, not information -->
+        <NoWarn>$(NoWarn);NU1901;NU1902</NoWarn> <!-- low/moderate advisories; NuGetAuditLevel below is high -->
+        <NoWarn>$(NoWarn);CA1859</NoWarn> <!-- wants concrete types for speed; collection types are interfaces on purpose (csharp.md: collection types) -->
+        <!--
+        Warning policy, for every build of this repo (Rider, dotnet build and the Nuke build alike): all warnings are errors, except deprecation.
+        [Obsolete("msg")] must warn without failing the build (CS0618 use, CS0612 use with no message, CS0672 override), so a release can ship the
+        warning first. [Obsolete("msg", true)] is CS0619, an error that is never downgraded, so a later release can fail the build.
+        DotNetCli.Build sets neither: consumer repos need the same entries, see issue #16 (an init CLI for the repo defaults).
+        -->
+        <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+        <WarningsNotAsErrors>$(WarningsNotAsErrors);CS0618;CS0612;CS0672</WarningsNotAsErrors>
+        <NuGetAudit>true</NuGetAudit>
+        <NuGetAuditMode>all</NuGetAuditMode> <!-- transitive packages too: the vulnerable ones here arrive via Nuke.Common -->
+        <NuGetAuditLevel>high</NuGetAuditLevel>
+        <SelfContained>false</SelfContained>
+    </PropertyGroup>
+    <ItemGroup>
+        <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+        <None Include="paket.references"/>
+        <Content Update="appsettings.Local.json" Condition="Exists('appsettings.Local.json')">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+            <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+        </Content>
+    </ItemGroup>
+</Project>

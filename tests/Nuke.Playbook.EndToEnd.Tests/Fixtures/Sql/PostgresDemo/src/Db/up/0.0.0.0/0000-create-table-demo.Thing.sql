@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS demo."Thing" (
+    "Id" SERIAL PRIMARY KEY,
+    "Name" VARCHAR(50) NOT NULL,
+    "AddedDate" TIMESTAMP NOT NULL DEFAULT (now() AT TIME ZONE 'utc')
+);

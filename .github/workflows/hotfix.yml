@@ -1,0 +1,37 @@
+name: Release-HotFix
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release-hotfix
+  cancel-in-progress: true
+
+jobs:
+  ubuntu-latest:
+    name: ubuntu-latest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # workflow_dispatch runs on whichever branch was picked, and the default branch is a release branch: this one only makes sense from the main line
+      - name: 'Only run from main or master'
+        if: github.ref_name != 'main' && github.ref_name != 'master'
+        run: |
+          echo "::error::This workflow has to be run from main or master, not ${{ github.ref_name }}. Pick the branch when you run it."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: 'true'
+      - name: 'Cache: .nuke/temp, ~/.nuget/packages'
+        uses: actions/cache@v4
+        with:
+          path: |
+            .nuke/temp
+            ~/.nuget/packages
+          key: ${{ runner.os }}-${{ hashFiles('**/global.json', '**/*.csproj', '**/Directory.Packages.props') }}
+      - name: 'Run the build '
+        run: ./build.sh ReleaseHotFix
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

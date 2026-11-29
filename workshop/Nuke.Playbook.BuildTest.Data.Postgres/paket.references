@@ -1,0 +1,4 @@
+group workshop
+    Microsoft.EntityFrameworkCore
+    Microsoft.EntityFrameworkCore.Design
+    Npgsql.EntityFrameworkCore.PostgreSQL

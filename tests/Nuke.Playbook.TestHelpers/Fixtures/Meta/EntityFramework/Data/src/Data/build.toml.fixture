@@ -1,0 +1,12 @@
+[package]
+contents = 'Assembly'
+
+[dotnet]
+targetFramework = 'net8.0'
+
+[ef]
+databaseName = 'Db'
+contextName = 'MyContext'
+contextFolder = 'Context'
+modelsFolder = 'Context/Models'
+schemas = ['demo']

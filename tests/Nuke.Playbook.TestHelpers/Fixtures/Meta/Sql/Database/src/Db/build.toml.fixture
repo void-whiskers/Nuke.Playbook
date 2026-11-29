@@ -1,0 +1,11 @@
+[package]
+contents = 'GrateDatabase'
+
+[sql]
+dialect = 'postgres'
+schemas = ['demo', 'audit']
+ignored = ['x']
+verificationDockerTag = 'previous'
+
+[docker]
+localBaseImage = 'grate-base'

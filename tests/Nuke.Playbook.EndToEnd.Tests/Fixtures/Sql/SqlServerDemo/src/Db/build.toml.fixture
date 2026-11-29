@@ -1,0 +1,8 @@
+[package]
+contents = 'GrateDatabase'
+
+[sql]
+dialect = 'mssql'
+schemas = ['demo']
+
+[docker]

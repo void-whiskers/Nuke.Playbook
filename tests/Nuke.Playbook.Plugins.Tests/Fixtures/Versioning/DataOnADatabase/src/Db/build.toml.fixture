@@ -1,0 +1,7 @@
+[package]
+contents = 'GrateDatabase'
+
+[sql]
+dialect = 'postgres'
+
+[docker]

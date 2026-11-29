@@ -1,0 +1,14 @@
+[package]
+contents='GrateDatabase'
+deploymentPackage=true
+
+[sql]
+dialect='postgres'
+schemas=['demo']
+ignored=[]
+
+[docker]
+localBaseImage='grate-base'
+
+[octopus]
+projects = ['demo']

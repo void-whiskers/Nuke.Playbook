@@ -1,0 +1,13 @@
+# One line-ending policy for every platform: text files are LF in the repository AND in the working tree, so a checkout on
+# Windows behaves like one on Linux. Multi-line string literals in .cs files, fixture files that tests edit with "\n"
+# replacements, and golden files are all sensitive to this. CRLF is kept only where a tool or the existing tests expect it.
+* text=auto eol=lf
+
+*.sln text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.sql text eol=crlf
+*.scriban text eol=crlf
+
+*.sh text eol=lf
+*.verified.* text eol=lf

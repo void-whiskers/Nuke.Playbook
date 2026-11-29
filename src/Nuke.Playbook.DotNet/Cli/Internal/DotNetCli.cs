@@ -1,0 +1,211 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text.RegularExpressions;
+using Nuke.Common;
+using Nuke.Common.IO;
+using Nuke.Common.Tooling;
+using Nuke.Common.Tools.DotNet;
+using Nuke.Common.Utilities;
+using Nuke.Playbook.DotNet.Action;
+using Serilog;
+
+namespace Nuke.Playbook.DotNet.Cli.Internal;
+
+[SuppressMessage("Performance", "CA1812", Justification = "This class is instantiated via DI")]
+internal sealed class DotNetCli : IDotNetCli
+{
+    // whitespace and style only: the compiler already runs the analyzers, and a second analyzer pass here reports a different set (it ignores
+    // project-level suppressions), so including it would fail a build the compiler is happy with.
+    //
+    // The formatter's output is only logged when it finds something to fix. It says things on a clean run that are not about the code, such as
+    // "Warnings were encountered while loading the workspace" for a project that references a source generator of this repository, and the build log
+    // reports each of those as an error although nothing is wrong.
+    public bool Format(AbsolutePath solutionPath, bool verifyOnly)
+    {
+        var clean = true;
+        var output = new List<(OutputType Type, string Text)>();
+        var handler = (IProcess process) =>
+        {
+            clean &= process.ExitCode == 0;
+            return (object?)null;
+        };
+        void Collect(OutputType type, string text) => output.Add((type, text));
+
+        // Nothing is restored here: the solution is restored once beforehand (the formatter would restore each solution for each of its two passes).
+        // The arguments are an interpolated string so Nuke builds them (a plain string is passed as one argument), and the options are written
+        // out as text rather than interpolated: a raw ({value:r}) value is treated as a secret and shows as [REDACTED] in the build log. The solution
+        // comes straight after the subcommand - --severity takes several values, so a path after it would be read as one of them.
+        if (verifyOnly)
+        {
+            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity minimal --verify-no-changes", logger: Collect, exitHandler: handler);
+            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity minimal --verify-no-changes", logger: Collect, exitHandler: handler);
+        }
+        else
+        {
+            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity minimal", logger: Collect, exitHandler: handler);
+            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity minimal", logger: Collect, exitHandler: handler);
+        }
+
+        if (clean)
+        {
+            Log.Debug("dotnet format found nothing to change. Its output ({lines} lines) is only shown when it does", output.Count);
+        }
+        else
+        {
+            // what went wrong is a line of the form "path(line,col): error CODE: message", and those are what the build's closing summary should hold, not the lines
+            // around them: the workspace warning is noise (see above), so it is only kept in the log at debug
+            var workspace = Environment.GetEnvironmentVariable("GITHUB_WORKSPACE");
+            foreach (var (type, text) in output)
+            {
+                if (text.Contains(WorkspaceWarning, StringComparison.Ordinal))
+                {
+                    Log.Debug("dotnet format: {text}", text);
+                }
+                else if (TidyDiagnostic(text, workspace) is { } diagnostic)
+                {
+                    Log.Error("{diagnostic}", diagnostic);
+                }
+                else
+                {
+                    ProcessTasks.DefaultLogger(type, text);
+                }
+            }
+        }
+
+        return clean;
+    }
+
+    private const string WorkspaceWarning = "Warnings were encountered while loading the workspace";
+
+    private static readonly Regex _diagnosticPattern = new(
+        @"^(?<location>.+\(\d+,\d+\)): (?<severity>error|warning) (?<code>\S+): (?<message>.*?)(?: \[[^\]]+\.(?:cs|vb|fs)proj\])?\s*$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromSeconds(1));
+
+    /// <summary>
+    /// A formatter diagnostic as one short line: the file relative to the repository (when its folder is known) without the project it was found through,
+    /// or null when the line is not a diagnostic.
+    /// </summary>
+    internal static string? TidyDiagnostic(string line, string? workspace)
+    {
+        var match = _diagnosticPattern.Match(line.Trim());
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var location = match.Groups["location"].Value;
+        if (!string.IsNullOrEmpty(workspace) && location.StartsWith(workspace.TrimEnd('/') + "/", StringComparison.Ordinal))
+        {
+            location = location[(workspace.TrimEnd('/').Length + 1)..];
+        }
+
+        return $"{location}: {match.Groups["severity"].Value} {match.Groups["code"].Value}: {match.Groups["message"].Value}";
+    }
+
+    public void Restore(AbsolutePath solutionPath)
+    {
+        DotNetTasks.DotNetRestore(cfg =>
+            cfg.SetProjectFile(solutionPath)
+                .AddProcessAdditionalArguments("--nologo")
+                .SetForce(true)
+                .AddProcessAdditionalArguments("-tl:off")
+        );
+    }
+
+    public void Build(AbsolutePath solutionPath, string configuration)
+    {
+        DotNetTasks.DotNetBuild(cfg =>
+            cfg.SetConfiguration(configuration)
+                .SetProjectFile(solutionPath)
+                .SetNoRestore(true)
+                .SetNoLogo(true)
+                .SetNoIncremental(true)
+                .SetProperty("m", Math.Clamp(Environment.ProcessorCount / 2, 1, Environment.ProcessorCount))
+                .EnableDeterministic()
+                // embed debug/symbol info into dlls
+                .SetProperty("DebugType", "embedded")
+                .SetProperty("DebugSymbols", "true")
+                .SetProperty("UseSharedCompilation", "false")
+                .AddProcessAdditionalArguments("-tl:off")
+        );
+    }
+
+    public void Publish(IReadOnlyCollection<DotnetPublish> projects, string configuration)
+    {
+        DotNetTasks.DotNetPublish(cfg =>
+            cfg.SetConfiguration(configuration)
+                .SetProperty("m", Math.Clamp(Environment.ProcessorCount / 2, 1, Environment.ProcessorCount))
+                .SetNoBuild(true)
+                .SetNoRestore(true)
+                .SetNoLogo(true)
+                .SetDeterministic(true)
+                .SetProperty("CopyOutputSymbolsToPublishDirectory", "false")
+                .AddProcessAdditionalArguments("-tl:off")
+                .CombineWith(
+                    projects,
+                    (s, p) =>
+                        s.SetProject(p.ProjectFile)
+                            .SetSelfContained(p.SelfContained)
+                            .SetFramework(p.TargetFramework)
+                            .WhenNotNull(
+                                p.Runtime,
+                                (r, _) => r.SetRuntime(p.Runtime)
+                            )
+                )
+        );
+    }
+
+    public void Test(AbsolutePath solutionPath, AbsolutePath runSettingsFile, AbsolutePath resultsDirectory, string configuration)
+    {
+        DotNetTasks.DotNetTest(s =>
+            s.SetProjectFile(solutionPath)
+                .EnableNoRestore()
+                .EnableNoBuild()
+                .EnableNoLogo()
+                .SetResultsDirectory(resultsDirectory)
+                .SetSettingsFile(runSettingsFile)
+                .SetConfiguration(configuration)
+                .AddProcessAdditionalArguments("-tl:off")
+                // always on, not just IsLocalBuild - the PR comment needs this in CI too
+                .SetLoggers("junit;LogFileName={assembly}-test-results.xml")
+                .When(
+                    _ => !NukeBuild.IsLocalBuild,
+                    s => s.AddLoggers("console;verbosity=detailed")
+                )
+        );
+    }
+
+    public void Pack(IReadOnlyCollection<DotnetPack> projects, AbsolutePath outputDirectory, string configuration)
+    {
+        DotNetTasks.DotNetPack(cfg =>
+            cfg.EnableNoRestore()
+                .EnableNoBuild()
+                .EnableNoLogo()
+                .SetConfiguration(configuration)
+                .SetOutputDirectory(outputDirectory)
+                .SetIncludeSymbols(false)
+                // --no-build packs what Build produced, so it has to agree with Build about symbols: a dotnet tool
+                // copies its pdb when packing, and with embedded symbols there isn't one to find
+                .EnableDeterministic()
+                .SetProperty("DebugType", "embedded")
+                .SetProperty("DebugSymbols", "true")
+                .AddProcessAdditionalArguments("-tl:off")
+                .CombineWith(projects, (s, l) => s.SetProject(l.ProjectFile))
+        );
+    }
+
+    public void GenerateCoverageReport(AbsolutePath reportsGlob, AbsolutePath targetDirectory, string tag)
+    {
+        DotNetTasks.DotNet($"reportgenerator -reports:{reportsGlob} -targetdir:{targetDirectory} -reporttypes:HtmlInline -tag:{tag}");
+    }
+
+    public void CreateSolution(AbsolutePath solutionPath)
+    {
+        DotNetTasks.DotNet($"new sln -n {solutionPath.NameWithoutExtension} -o {solutionPath.Parent} --format sln", logOutput: false, logInvocation: false);
+    }
+
+    public void AddProjectToSolution(AbsolutePath solutionPath, AbsolutePath projectFile)
+    {
+        DotNetTasks.DotNet($"sln {solutionPath} add {projectFile}", logOutput: false, logInvocation: false);
+    }
+}

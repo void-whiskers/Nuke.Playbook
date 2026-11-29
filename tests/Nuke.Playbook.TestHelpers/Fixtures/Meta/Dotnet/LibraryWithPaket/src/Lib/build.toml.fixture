@@ -1,0 +1,9 @@
+[package]
+contents = 'Library'
+
+[dotnet]
+
+[paket]
+dependencies = ['Nuke.Playbook.Generators']
+files = ['x ==> y']
+options = ['--no-restore']

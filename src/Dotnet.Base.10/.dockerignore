@@ -1,0 +1,5 @@
+build.toml
+*.dockerfile
+paket.references
+bin/**
+obj/**
