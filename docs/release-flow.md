@@ -79,7 +79,10 @@ the repository must allow GitHub Actions to approve pull requests (if it does no
 ## Major releases
 
 Run the `major-release` workflow (manual, started from `main` or `master`: it fails at its first step from any other branch). It cuts `release-(X+1).0.0` from the current release branch, makes it the default branch, retargets open pull requests onto it, replaces their comment
-with the notice described in [Open pull requests](#open-pull-requests-when-a-release-is-cut), and deletes the superseded release branch. It requires exactly one release branch to exist.
+with the notice described in [Open pull requests](#open-pull-requests-when-a-release-is-cut), and deletes the superseded release branch. The new branch starts from the open release branch, not from `main`, so nothing in that release is lost. It refuses to run, and cuts nothing, unless:
+
+- there is exactly one release branch, with a patch number of 0 (a branch such as `release-1.0.1` is a hotfix in progress: release it first);
+- that release branch has everything that is on `main`, which is not the case when a hotfix was released after it was cut and has not been merged in. Merge `main` into the release branch (a hotfix that conflicts opens a pull request for that) and run the workflow again.
 
 ## Local builds
 

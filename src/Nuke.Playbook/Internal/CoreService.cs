@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO.Abstractions;
+using System.Text.RegularExpressions;
 using Nuke.Common;
 using Nuke.Common.IO;
 using Nuke.Common.Utilities;
@@ -35,6 +36,9 @@ internal sealed class CoreService : ICoreService
     private readonly IGitClient _gitClient;
     private readonly IGithubClient _githubClient;
 
+    // release-X.Y.Z with a patch number above 0
+    private static readonly Regex _hotfixBranchPattern = new(@"^release-\d+\.\d+\.[1-9]\d*$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
+
     public CoreService(IBuildEnvironment environment, IBuildContextMutator buildContext, IBuildComponentRegistry componentRegistry, IFileRegistry fileRegistry, IGitClient gitClient, IFileSystem fileSystem, IGithubClient githubClient)
     {
         this._environment = environment;
@@ -50,9 +54,16 @@ internal sealed class CoreService : ICoreService
     {
         var majorVersion = this._buildContext.BuildVersion.VersionAtBuildTime;
 
-        // exactly one release-x.x.x branch should exist at a time - the branch-swap-and-delete
-        // dance CoreWorkflowTasks does after every ordinary release guarantees this
+        // A major release is cut from the one release branch under development, which has a patch number of 0. A branch with a patch number above 0 is a hotfix in
+        // progress: it is finished and released first, so that nothing in it is left behind. Releasing anything leaves exactly one release branch (the
+        // branch-swap-and-delete dance CoreWorkflowTasks does after every release).
         var releaseBranches = this._gitClient.GetRemoteBranches("release-*").ToArray();
+        var hotfixBranches = releaseBranches.Where(b => _hotfixBranchPattern.IsMatch(b)).ToArray();
+        if (hotfixBranches.Length > 0)
+        {
+            throw new ReleaseWorkflowException(
+                $"A hotfix is open ({string.Join(", ", hotfixBranches)}). Finish and release it before cutting a major release, so that nothing in it is left out of the new branch.");
+        }
 
         Assert.True(releaseBranches.Length == 1,
             $"Expected exactly one release-x.x.x branch, found {releaseBranches.Length}: {string.Join(", ", releaseBranches)}");
@@ -65,7 +76,8 @@ internal sealed class CoreService : ICoreService
             return;
         }
 
-        this._gitClient.Fetch(currentReleaseBranch);
+        // the new branch is cut from the release branch, so it has to have everything that has been released: a hotfix on the base branch that is not in it would be lost
+        this.EnsureTheReleaseBranchHasTheBaseBranch(currentReleaseBranch, this._buildContext.BaseBranch, "run the major release again");
 
         Log.Information("Cutting major release branch {branch} from {current}", nextReleaseBranch, currentReleaseBranch);
         this._gitClient.Push($"origin/{currentReleaseBranch}:refs/heads/{nextReleaseBranch}");
@@ -463,22 +475,21 @@ internal sealed class CoreService : ICoreService
     // Releases and hotfixes are the only things that reach the base branch, so the release branch has everything on it unless a hotfix was released after the
     // release branch was cut and has not been merged in. Merging the release would then undo the hotfix, or conflict with it. A branch ruleset with "require
     // branches to be up to date" says the same, but not everyone has one, and its message is no help.
-    private void EnsureTheReleaseBranchHasTheBaseBranch()
+    private void EnsureTheReleaseBranchHasTheBaseBranch(string release, string target, string thenDo)
     {
-        var pullRequest = this._buildContext.PullRequest!;
-        this._gitClient.Fetch(pullRequest.Target);
-        this._gitClient.Fetch(pullRequest.Source);
+        this._gitClient.Fetch(target);
+        this._gitClient.Fetch(release);
 
-        switch (this._gitClient.IsAncestor($"origin/{pullRequest.Target}", $"origin/{pullRequest.Source}"))
+        switch (this._gitClient.IsAncestor($"origin/{target}", $"origin/{release}"))
         {
             case false:
                 throw new ReleaseWorkflowException(
-                    $"{pullRequest.Source} does not have everything that is on {pullRequest.Target}: most likely a hotfix was released after {pullRequest.Source} was cut and has not been merged into it. "
-                    + $"Merge {pullRequest.Target} into {pullRequest.Source} (when a hotfix conflicts, a pull request has been opened for it), then build this pull request again.");
+                    $"{release} does not have everything that is on {target}: most likely a hotfix was released after {release} was cut and has not been merged into it. "
+                    + $"Merge {target} into {release} (when a hotfix conflicts, a pull request has been opened for it), then {thenDo}.");
             case null:
                 throw new ReleaseWorkflowException(
-                    $"Git could not compare {pullRequest.Source} with {pullRequest.Target}, so whether {pullRequest.Source} has everything that is on {pullRequest.Target} is not known. "
-                    + $"Check that both branches are fetched in full (the checkout needs the whole history), then build this pull request again.");
+                    $"Git could not compare {release} with {target}, so whether {release} has everything that is on {target} is not known. "
+                    + $"Check that both branches are fetched in full (the checkout needs the whole history), then {thenDo}.");
         }
     }
 
@@ -486,7 +497,8 @@ internal sealed class CoreService : ICoreService
     {
         if (this._buildContext.BuildType == BuildType.VersioningPullRequest)
         {
-            this.EnsureTheReleaseBranchHasTheBaseBranch();
+            var pullRequest = this._buildContext.PullRequest!;
+            this.EnsureTheReleaseBranchHasTheBaseBranch(pullRequest.Source, pullRequest.Target, "build this pull request again");
         }
 
         var tagName = this._buildContext.BuildType switch
