@@ -11,6 +11,7 @@ namespace Nuke.Playbook.DotNet.Tests.Cli;
 // Contract tests: DotNetCli runs the real dotnet against a real (tiny, package-free) project in a temp directory. The
 // ones it does not cover are Test (needs a test framework package, so a feed) and GenerateCoverageReport (needs the
 // reportgenerator tool installed).
+[Collection(nameof(DotNetCliFormatOutputTests))]
 public class DotNetCliTests
 {
     private const string Release = "Release";

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Nuke.Playbook.TestHelpers;
 
 namespace Nuke.Playbook.EndToEnd.Tests;
 
@@ -35,7 +36,7 @@ internal sealed class LocalDockerRegistry : IDisposable
 
     public static LocalDockerRegistry Start()
     {
-        var containerId = Docker("run -d --rm -p 127.0.0.1::5000 registry:2").Trim();
+        var containerId = DockerOutput.ContainerId(Docker("run -d --rm -p 127.0.0.1::5000 registry:2"));
 
         try
         {

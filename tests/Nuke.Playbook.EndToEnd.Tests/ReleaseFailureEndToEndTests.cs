@@ -39,6 +39,71 @@ public class ReleaseFailureEndToEndTests
         return scenario;
     }
 
+    [Fact]
+    public void VersioningPullRequest_BuiltBeforeTheCandidateHasRecordedItsComponents_FailsAndRecordsNothingToRelease()
+    {
+        using var scenario = new PackageScenario();
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+
+        var result = this.Run(scenario.PullRequestBuild("release-1.1.0", "main", number: 7).ExpectingFailure("CoreBoot"));
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("The release candidate has not recorded what it built").And.Contain("1.1.0-components").And.Contain("release-1.1.0");
+        scenario.Fixture.Git.GetTagRefs("vnext-*").Should().BeEmpty("a release must not be set up from nothing: the next build would promote nothing and succeed");
+    }
+
+    [Fact]
+    public void Promote_WhenTheVersioningPullRequestRecordedNoComponents_FailsInsteadOfPromotingNothing()
+    {
+        using var scenario = new PackageScenario();
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+
+        scenario.Fixture.Git.SeedTag("vnext-1.1.0", PackageScenario.ComponentVersions("1.1.0", []));
+
+        var result = this.Run(scenario.PushBuild("main", runId: 103).ExpectingFailure("CoreBoot"), PlaybookTarget.Promote);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("The versioning pull request has not recorded what to release").And.Contain("vnext-1.1.0");
+        var git = scenario.Fixture.Git;
+        git.GetTagsMergedInto("main").Should().NotContain("1.1.0", "nothing is tagged as released");
+        scenario.Fixture.Github.CreateReleaseCalls.Should().BeEmpty();
+        scenario.Fixture.Github.SetDefaultBranchCalls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void VersioningPullRequest_WhenAHotfixWasReleasedAfterTheReleaseWasCut_FailsAndSaysToMergeTheBaseBranchIn()
+    {
+        using var scenario = new PackageScenario();
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+        this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DotNetNugetPush")).ExitCode.Should().Be(0);
+        scenario.Fixture.Git.AncestorResult = false;
+
+        var result = this.Run(scenario.PullRequestBuild("release-1.1.0", "main", number: 7).ExpectingFailure("CoreBoot"));
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("release-1.1.0 does not have everything that is on main").And.Contain("Merge main into release-1.1.0");
+        scenario.Fixture.Git.GetTagRefs("vnext-*").Should().BeEmpty("a release must not be set up from a branch that is missing a hotfix");
+    }
+
+    [Fact]
+    public void VersioningPullRequest_WhenGitCannotSayWhetherTheReleaseHasTheBaseBranch_FailsRatherThanGoingAheadUnchecked()
+    {
+        using var scenario = new PackageScenario();
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+        this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DotNetNugetPush")).ExitCode.Should().Be(0);
+        scenario.Fixture.Git.AncestorResult = null;
+
+        var result = this.Run(scenario.PullRequestBuild("release-1.1.0", "main", number: 7).ExpectingFailure("CoreBoot"));
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("Git could not compare release-1.1.0 with main").And.Contain("fetched in full");
+        scenario.Fixture.Git.GetTagRefs("vnext-*").Should().BeEmpty("a release is not set up when it cannot be checked");
+    }
+
     private static bool IsTheNextReleaseBranch(string refSpec) => refSpec.EndsWith("refs/heads/release-1.2.0", StringComparison.Ordinal);
 
     [Fact]
@@ -128,5 +193,63 @@ public class ReleaseFailureEndToEndTests
         scenario.Fixture.Git.RemoteBranches.Should().BeEquivalentTo(["release-1.1.0"]);
         scenario.Fixture.Github.SetDefaultBranchCalls.Should().BeEmpty("the default branch is only handed over once the new branch exists");
         scenario.Fixture.Github.RetargetCalls.Should().BeEmpty();
+    }
+
+    // a major release is cut from the open release branch, as it stands on main with a hotfix possibly released or open
+    private static PackageScenario MajorReadyToCut(params string[] remoteBranches)
+    {
+        var scenario = new PackageScenario();
+        scenario.Fixture.Git.RemoteBranches = remoteBranches;
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+        return scenario;
+    }
+
+    private static void AssertNothingWasCut(PackageScenario scenario, params string[] branchesLeft)
+    {
+        scenario.Fixture.Git.RemoteBranches.Should().BeEquivalentTo(branchesLeft);
+        scenario.Fixture.Git.PushCalls.Should().BeEmpty();
+        scenario.Fixture.Github.SetDefaultBranchCalls.Should().BeEmpty();
+        scenario.Fixture.Github.RetargetCalls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ReleaseMajor_WithAHotfixOpen_FailsAndNamesTheHotfixBeforeCuttingAnything()
+    {
+        using var scenario = MajorReadyToCut("release-1.1.0", "release-1.0.1");
+
+        scenario.Expecting("ReleaseMajor").ExpectingFailure("CutMajorBranch");
+        var result = this.Run(scenario.ReleaseMajorWorkflow(), PlaybookTarget.ReleaseMajor);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("A hotfix is open (release-1.0.1)").And.Contain("Finish and release it");
+        AssertNothingWasCut(scenario, "release-1.1.0", "release-1.0.1");
+    }
+
+    [Fact]
+    public void ReleaseMajor_WhenTheReleaseBranchLacksAReleasedHotfix_FailsAndAsksForMainToBeMergedIn()
+    {
+        using var scenario = MajorReadyToCut("release-1.1.0");
+        scenario.Fixture.Git.AncestorResult = false;
+
+        scenario.Expecting("ReleaseMajor").ExpectingFailure("CutMajorBranch");
+        var result = this.Run(scenario.ReleaseMajorWorkflow(), PlaybookTarget.ReleaseMajor);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("release-1.1.0 does not have everything that is on main").And.Contain("Merge main into release-1.1.0").And.Contain("run the major release again");
+        AssertNothingWasCut(scenario, "release-1.1.0");
+    }
+
+    [Fact]
+    public void ReleaseMajor_WhenGitCannotSayWhetherTheReleaseBranchHasMain_FailsRatherThanCuttingUnchecked()
+    {
+        using var scenario = MajorReadyToCut("release-1.1.0");
+        scenario.Fixture.Git.AncestorResult = null;
+
+        scenario.Expecting("ReleaseMajor").ExpectingFailure("CutMajorBranch");
+        var result = this.Run(scenario.ReleaseMajorWorkflow(), PlaybookTarget.ReleaseMajor);
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("Git could not compare release-1.1.0 with main");
+        AssertNothingWasCut(scenario, "release-1.1.0");
     }
 }

@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Nuke.Playbook.TestHelpers;
 using Xunit;
 
 namespace Nuke.Playbook.Docker.Tests.Cli;
@@ -25,5 +26,16 @@ public class DockerSandboxTests
     public void WindowsLineEndingsAndTrailingBlankLines_AreIgnored()
     {
         DockerSandbox.LastLine("Pulling from library/registry\r\n4f3c2b1a9e8d\r\n\r\n").Should().Be("4f3c2b1a9e8d");
+    }
+
+    [Fact]
+    public void TheContainerIdOfARunThatHasToPullItsImage_IsFoundEveryTime()
+    {
+        // a throwaway image, removed first so that this run pulls it as a runner that has never seen it does: a warm machine would otherwise never show what a fresh one prints
+        DockerSandbox.Docker("rmi -f hello-world", ignoreFailure: true);
+        var id = DockerOutput.ContainerId(DockerSandbox.Docker("run -d hello-world", stdoutOnly: true));
+        DockerSandbox.Docker($"rm -f {id}", ignoreFailure: true);
+
+        id.Should().MatchRegex("^[0-9a-f]{64}$");
     }
 }

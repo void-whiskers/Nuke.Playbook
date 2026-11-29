@@ -74,8 +74,35 @@ public sealed class CoreServiceGitTests : IDisposable
 
         await this.CreateService().ReleaseMajorAsync();
 
-        this._git.FetchCalls.Should().ContainSingle().Which.Should().Be("release-1.5.0");
+        this._git.FetchCalls.Should().BeEquivalentTo(["main", "release-1.5.0"], "the base branch is fetched to check the release branch has everything on it");
         this._git.PushCalls.Should().ContainSingle().Which.Should().Be(("origin/release-1.5.0:refs/heads/release-2.0.0", false));
+    }
+
+    [Fact]
+    public async Task ReleaseMajor_WithAHotfixBranchOpen_ThrowsNamingItAndPushesNothing()
+    {
+        this.SetVersion(new Version(1, 5), new Version(2), BuildType.MajorBump);
+        this._git.RemoteBranches = ["release-1.5.0", "release-1.4.1"];
+
+        var act = () => this.CreateService().ReleaseMajorAsync();
+
+        (await act.Should().ThrowAsync<ReleaseWorkflowException>()).Which.Message.Should().Contain("release-1.4.1");
+        this._git.PushCalls.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(null)]
+    public async Task ReleaseMajor_WhenTheReleaseBranchCannotBeShownToHaveTheBaseBranch_ThrowsAndPushesNothing(bool? ancestor)
+    {
+        this.SetVersion(new Version(1, 5), new Version(2), BuildType.MajorBump);
+        this._git.RemoteBranches = ["release-1.5.0"];
+        this._git.AncestorResult = ancestor;
+
+        var act = () => this.CreateService().ReleaseMajorAsync();
+
+        await act.Should().ThrowAsync<ReleaseWorkflowException>();
+        this._git.PushCalls.Should().BeEmpty();
     }
 
     [Fact]

@@ -39,6 +39,26 @@ internal sealed class GitClient : IGitClient
 
     public GitRepository GetRepository(AbsolutePath repoDir) => GitRepository.FromLocalDirectory(repoDir);
 
+    public bool? IsAncestor(string ancestor, string descendant)
+    {
+        var proc = ProcessTasks.StartProcess(
+            toolPath: "git",
+            arguments: $"merge-base --is-ancestor {ancestor} {descendant}",
+            workingDirectory: this._workingDirectory,
+            logInvocation: true,
+            logOutput: false);
+
+        proc.AssertWaitForExit();
+
+        // 0: it is, 1: it is not, anything else (128, a ref git does not know): git cannot say
+        return proc.ExitCode switch
+        {
+            0 => true,
+            1 => false,
+            _ => null,
+        };
+    }
+
     public bool RemoteBranchExists(AbsolutePath repoDir, string branch)
     {
         var proc = ProcessTasks.StartProcess(
