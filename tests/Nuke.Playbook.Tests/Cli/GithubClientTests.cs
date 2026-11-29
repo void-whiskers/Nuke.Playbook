@@ -2,6 +2,7 @@ using System.Net;
 using AwesomeAssertions;
 using NSubstitute;
 using NSubstitute.ExceptionExtensions;
+using Nuke.Playbook.Cli;
 using Nuke.Playbook.Cli.Internal;
 using Octokit;
 using Octokit.Internal;
@@ -211,6 +212,17 @@ public sealed class GithubClientTests
     }
 
     [Fact]
+    public async Task GetOpenPullRequestNumbers_ListsTheOpenPullRequestsBasedOnTheBranch()
+    {
+        this._api.PullRequest.GetAllForRepository("owner", "repo", Arg.Is<PullRequestRequest>(r => r.State == ItemStateFilter.Open && r.Base == "release-1.2.0"))
+            .Returns(new List<PullRequest> { Model<PullRequest>("""{"number":5}"""), Model<PullRequest>("""{"number":6}""") });
+
+        var numbers = await this._client.GetOpenPullRequestNumbersAsync(Repo, "release-1.2.0", Token).ConfigureAwait(true);
+
+        numbers.Should().Equal(5, 6);
+    }
+
+    [Fact]
     public async Task RetargetOpenPullRequests_MovesEveryOpenPullRequestOfTheOldBranchOntoTheNewOne()
     {
         this._api.PullRequest.GetAllForRepository("owner", "repo", Arg.Is<PullRequestRequest>(r => r.State == ItemStateFilter.Open && r.Base == "release-1.2.0"))
@@ -230,6 +242,89 @@ public sealed class GithubClientTests
         await this._client.RetargetOpenPullRequestsAsync(Repo, "release-1.2.0", "release-1.3.0", Token).ConfigureAwait(true);
 
         await this._api.PullRequest.DidNotReceiveWithAnyArgs().Update(default!, default!, default, default!).ConfigureAwait(true);
+    }
+
+    [Fact]
+    public async Task MergeBranch_MakesAMergeCommitWithTheMessage()
+    {
+        this._api.Repository.Merging.Create("owner", "repo", Arg.Is<NewMerge>(m => m.Base == "release-1.2.0" && m.Head == "main" && m.CommitMessage == "the message"))
+            .Returns(Model<Merge>("""{"sha":"abc"}"""));
+
+        var outcome = await this._client.MergeBranchAsync(Repo, "release-1.2.0", "main", "the message", Token).ConfigureAwait(true);
+
+        outcome.Should().Be(MergeOutcome.Merged);
+    }
+
+    [Fact]
+    public async Task MergeBranch_WhenGitHubHasNothingToMerge_IsUpToDate()
+    {
+        // the API answers 204, which Octokit gives as null
+        this._api.Repository.Merging.Create("owner", "repo", Arg.Any<NewMerge>()).Returns(Task.FromResult<Merge>(null!));
+
+        var outcome = await this._client.MergeBranchAsync(Repo, "release-1.2.0", "main", "message", Token).ConfigureAwait(true);
+
+        outcome.Should().Be(MergeOutcome.AlreadyUpToDate);
+    }
+
+    [Fact]
+    public async Task MergeBranch_WhenTheBranchesConflict_IsAConflictNotAnError()
+    {
+        this._api.Repository.Merging.Create("owner", "repo", Arg.Any<NewMerge>()).ThrowsAsync(new ApiException("conflict", HttpStatusCode.Conflict));
+
+        var outcome = await this._client.MergeBranchAsync(Repo, "release-1.2.0", "main", "message", Token).ConfigureAwait(true);
+
+        outcome.Should().Be(MergeOutcome.Conflict);
+    }
+
+    [Fact]
+    public async Task MergeBranch_WhenGitHubFailsInAnyOtherWay_Throws()
+    {
+        this._api.Repository.Merging.Create("owner", "repo", Arg.Any<NewMerge>()).ThrowsAsync(new ApiException("forbidden", HttpStatusCode.Forbidden));
+
+        var act = () => this._client.MergeBranchAsync(Repo, "release-1.2.0", "main", "message", Token);
+
+        await act.Should().ThrowAsync<ApiException>().ConfigureAwait(true);
+    }
+
+    [Fact]
+    public async Task CreateBranch_MakesTheBranchAtTheTipOfTheSource()
+    {
+        this._api.Git.Reference.Get("owner", "repo", "heads/main").Returns(Model<Reference>("""{"ref":"refs/heads/main","object":{"sha":"c0ffee"}}"""));
+
+        var created = await this._client.CreateBranchAsync(Repo, "hotfix-merge/1.1.1-into-release-1.2.0", "main", Token).ConfigureAwait(true);
+
+        created.Should().BeTrue();
+        await this._api.Git.Reference.Received(1).Create("owner", "repo", Arg.Is<NewReference>(r => r.Ref == "refs/heads/hotfix-merge/1.1.1-into-release-1.2.0" && r.Sha == "c0ffee")).ConfigureAwait(true);
+    }
+
+    [Fact]
+    public async Task CreateBranch_WhenItAlreadyExists_MakesNothingAndSaysSo()
+    {
+        this._api.Git.Reference.Get("owner", "repo", "heads/main").Returns(Model<Reference>("""{"ref":"refs/heads/main","object":{"sha":"c0ffee"}}"""));
+        this._api.Git.Reference.Create("owner", "repo", Arg.Any<NewReference>()).ThrowsAsync(new ApiValidationException());
+
+        var created = await this._client.CreateBranchAsync(Repo, "hotfix-merge/x", "main", Token).ConfigureAwait(true);
+
+        created.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CreatePullRequest_OpensItFromTheHeadIntoTheBaseAndGivesItsNumber()
+    {
+        this._api.PullRequest.Create("owner", "repo", Arg.Is<NewPullRequest>(p => p.Head == "hotfix-merge/x" && p.Base == "release-1.2.0" && p.Title == "title" && p.Body == "body"))
+            .Returns(Model<PullRequest>("""{"number":44}"""));
+
+        var number = await this._client.CreatePullRequestAsync(Repo, "hotfix-merge/x", "release-1.2.0", "title", "body", Token).ConfigureAwait(true);
+
+        number.Should().Be(44);
+    }
+
+    [Fact]
+    public async Task ApprovePullRequest_SubmitsAnApprovingReview()
+    {
+        await this._client.ApprovePullRequestAsync(Repo, 44, Token).ConfigureAwait(true);
+
+        await this._api.PullRequest.Review.Received(1).Create("owner", "repo", 44, Arg.Is<PullRequestReviewCreate>(r => r.Event == PullRequestReviewEvent.Approve)).ConfigureAwait(true);
     }
 
     [Fact]

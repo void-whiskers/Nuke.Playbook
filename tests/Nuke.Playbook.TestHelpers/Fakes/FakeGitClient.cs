@@ -59,6 +59,9 @@ public sealed class FakeGitClient : IGitClient
     public Func<string, bool>? RejectPush { get; set; }
 
     public string CurrentCommit { get; set; } = "0000000000000000000000000000000000000000";
+
+    /// <summary>What <see cref="IsAncestor"/> says: true unless a test makes the base branch run ahead of the release branch (false), or git unable to tell (null).</summary>
+    public bool? AncestorResult { get; set; } = true;
     public IReadOnlyCollection<GitCommit> Commits { get; set; } = [];
 
     public void SetConfig(string key, string value)
@@ -89,6 +92,8 @@ public sealed class FakeGitClient : IGitClient
     public IReadOnlyCollection<string> GetRemoteBranches(string pattern) => this.RemoteBranches.Where(b => Matches(pattern, b)).ToArray();
 
     public string? GetTagMessage(string tag) => (this.TagMessages.TryGetValue(tag, out var message) ? message : null) ?? this._tags.GetValueOrDefault(tag);
+
+    public bool? IsAncestor(string ancestor, string descendant) => this.AncestorResult;
 
     public string GetCurrentCommit() => this.CurrentCommit;
 

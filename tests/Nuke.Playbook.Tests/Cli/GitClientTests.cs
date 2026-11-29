@@ -248,4 +248,46 @@ public sealed class GitClientTests : IDisposable
         repository.Identifier.Should().Be("test/repo");
         repository.Commit.Should().Be(this._git.Git("rev-parse HEAD"));
     }
+
+    [Fact]
+    public void IsAncestor_WhenTheOtherBranchWasCutFromIt_IsTrue()
+    {
+        var main = this._git.Git("rev-parse --abbrev-ref HEAD");
+        this._git.Git("checkout -b release");
+        this._git.Commit("a.txt", "work on the release");
+
+        this._client.IsAncestor(main, "release").Should().BeTrue();
+    }
+
+    [Fact]
+    public void IsAncestor_WhenTheBaseHasCommitsTheOtherBranchDoesNot_IsFalse()
+    {
+        var main = this._git.Git("rev-parse --abbrev-ref HEAD");
+        this._git.Git("checkout -b release");
+        this._git.Commit("a.txt", "work on the release");
+        this._git.Git($"checkout {main}");
+        this._git.Commit("b.txt", "a hotfix released after the release was cut");
+
+        this._client.IsAncestor(main, "release").Should().BeFalse();
+    }
+
+    [Fact]
+    public void IsAncestor_WhenTheBaseWasMergedIn_IsTrue()
+    {
+        var main = this._git.Git("rev-parse --abbrev-ref HEAD");
+        this._git.Git("checkout -b release");
+        this._git.Commit("a.txt", "work on the release");
+        this._git.Git($"checkout {main}");
+        this._git.Commit("b.txt", "a hotfix");
+        this._git.Git("checkout release");
+        this._git.Git($"merge --no-ff -m sync {main}");
+
+        this._client.IsAncestor(main, "release").Should().BeTrue();
+    }
+
+    [Fact]
+    public void IsAncestor_WhenARefDoesNotExist_CannotSay()
+    {
+        this._client.IsAncestor("origin/nowhere", "HEAD").Should().BeNull();
+    }
 }

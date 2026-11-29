@@ -43,6 +43,9 @@ public interface IGitClient
     /// <summary>The message of an annotated tag, or null when the tag doesn't exist or has no message.</summary>
     string? GetTagMessage(string tag);
 
+    /// <summary>Whether `ancestor` is reachable from `descendant` (or the same commit): true or false, and null when git cannot say, as when one of the refs is missing.</summary>
+    bool? IsAncestor(string ancestor, string descendant);
+
     /// <summary>The commit HEAD currently points at.</summary>
     string GetCurrentCommit();
 

@@ -31,28 +31,55 @@ which branch you cut.
 2. Each push to the release branch builds release candidates (`-rc`) and publishes them to your feed and registry. A passing candidate build records the component versions it published in an
    `X.Y.Z-components` tag.
 3. When ready, open a pull request from the release branch into `main`. Its build is the **versioning pull request**: it reads the candidate versions from that tag, works out the final version of
-   every component and tags `vnext-X.Y.Z` on `main`.
+   every component and tags `vnext-X.Y.Z` on `main`. The candidate build has to have finished and passed first: if the `X.Y.Z-components` tag is missing or empty the versioning build fails and says so,
+   and you build the pull request again once the release branch build is done. Likewise, the `Promote` run fails if `vnext-X.Y.Z` has no components, rather than releasing nothing.
+   The release branch also has to contain everything on `main`: if a hotfix was released after the branch was cut and has not been merged into it, the versioning build fails and says to merge `main` into the release branch (a hotfix that conflicts opens a pull request for exactly that, see [Hotfixes](#hotfixes)). A ruleset that requires branches to be up to date stops the merge as well, but this check does not depend on it.
 4. Merge it. The push to `main` triggers the `main` workflow, which runs `Promote`:
    - packages and images built as candidates are republished at the release version (nothing is rebuilt);
    - the release tag `X.Y.Z` is created with the release notes, and a GitHub Release is created from it;
    - the `component-versions` tag is updated to the versions now released;
-   - the next release branch `release-X.(Y+1).0` is cut, made the default branch, and the merged one is deleted;
+   - the next release branch `release-X.(Y+1).0` is cut, made the default branch, and the merged one is deleted. Pull requests still open against the merged branch are moved onto the new one and
+     their comment is replaced with a notice (see [Open pull requests](#open-pull-requests-when-a-release-is-cut));
    - the `vnext` tag is removed.
 
 ## Release notes
 
-Reference issues in commit messages or pull request titles and descriptions as `#123`. For each referenced issue that exists in the repository, a section headed `## Release Notes` in the issue body
+Reference issues in commit messages or pull request titles and descriptions as `#123`. For each referenced issue that exists in the repository, a section headed `Release Notes` (a Markdown heading of one to four `#`, for example `## Release Notes`) in the issue body
 becomes that issue's entry in the release notes. Issues without the section are left out. The notes are posted on pull requests, written into the tag and used for the GitHub Release.
+
+## Open pull requests when a release is cut
+
+When a release ships, or a major release branch is cut, the release branch that pull requests were based on is deleted. Every pull request still open against it is retargeted onto the new release branch, and
+its Playbook comment is replaced with a notice, in the build's tone, saying that a release was cut without it, that it now points at the new branch, and how to merge that branch into its own:
+
+```bash
+git fetch origin
+git merge origin/release-X.Y.Z
+git push
+```
+
+A pull request cannot merge until it is up to date with its target, so the merge is needed before anything else. The notice is replaced by the normal build comment the next time the pull request builds.
+Retargeting uses the `REPO_TOKEN`, as setting the default branch does.
 
 ## Hotfixes
 
-Run the `hotfix` workflow (manual, from `main`). It cuts `release-X.Y.(Z+1)` from `main` as a second release branch **without** making it the default branch, so the main line of development carries on.
+Run the `hotfix` workflow (manual, started from `main` or `master`: it fails at its first step from any other branch). It cuts `release-X.Y.(Z+1)` from `main` as a second release branch **without** making it the default branch, so the main line of development carries on.
 Fix on that branch, open a pull request into `main`, and merge: the same versioning and `Promote` steps release the hotfix, deleting only the hotfix branch.
+
+A hotfix does not replace the release under development, and it does not retarget or comment on any pull request. Instead, once it is released, `main` is merged into the open release branch (`release-*`) so
+the fix is not lost from the next release:
+
+- If the merge is clean, GitHub makes it with a merge commit and nothing more happens. If the release branch already has the hotfix, nothing happens either.
+- If the branches conflict, a branch `hotfix-merge/X.Y.Z-into-release-A.B.C` is created from `main`, and a pull request from it into the release branch is opened. GitHub Actions approves it; you resolve the
+  conflicts and approve it too (release branches need two reviews). Merge it with a merge commit, not a squash, so the hotfix is not merged again when the release reaches `main`.
+
+The merge, the branch and the pull request are made with the `REPO_TOKEN`, so its account must be allowed past the release branches' pull request rule, merge commits must be allowed on release branches, and
+the repository must allow GitHub Actions to approve pull requests (if it does not, the approval is skipped with a warning and the pull request waits for two people).
 
 ## Major releases
 
-Run the `major-release` workflow (manual, from `main`). It cuts `release-(X+1).0.0` from the current release branch, makes it the default branch, retargets open pull requests onto it and deletes the
-superseded release branch. It requires exactly one release branch to exist.
+Run the `major-release` workflow (manual, started from `main` or `master`: it fails at its first step from any other branch). It cuts `release-(X+1).0.0` from the current release branch, makes it the default branch, retargets open pull requests onto it, replaces their comment
+with the notice described in [Open pull requests](#open-pull-requests-when-a-release-is-cut), and deletes the superseded release branch. It requires exactly one release branch to exist.
 
 ## Local builds
 

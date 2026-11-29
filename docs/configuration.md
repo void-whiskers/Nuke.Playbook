@@ -86,7 +86,7 @@ The generated workflows pass these in. Set them in the repository:
 
 | Where | Name | Used for |
 |---|---|---|
-| Secret | `REPO_TOKEN` (as `NUKE_REPOTOKEN`) | A token that may change the default branch and retarget pull requests. Required in CI by the release workflows |
+| Environment secret (`release`) | `REPO_TOKEN` (as `NUKE_REPOTOKEN`) | A token that may change the default branch and retarget pull requests. Required in CI by the release workflows |
 | Secret | `NUKE_OCTOPUSTOKEN` | Octopus API key |
 | Variable | `NUKE_DOCKERREGISTRY`, `NUKE_DOCKERORG` | Registry and organisation |
 | Variable | `NUKE_NUGETFEED` | Feed URL |

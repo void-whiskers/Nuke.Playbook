@@ -17,6 +17,7 @@ using Nuke.Playbook.Internal.Github;
 using Nuke.Playbook.Internal.Github.Content;
 using Nuke.Playbook.Internal.Models;
 using Nuke.Playbook.Versioning;
+using Octokit;
 using Serilog;
 using WenceyWang.FIGlet;
 using Version = Nuke.Playbook.Versioning.Version;
@@ -74,8 +75,7 @@ internal sealed class CoreService : ICoreService
             case GitHubCiHost githubActions:
                 Log.Debug("Setting {branch} as the default branch", nextReleaseBranch);
                 await this._githubClient.SetDefaultBranchAsync(githubActions.Repository, nextReleaseBranch, this._environment.RepoToken).ConfigureAwait(false);
-                Log.Debug("Retargeting open PRs from {old} to {new}", currentReleaseBranch, nextReleaseBranch);
-                await this._githubClient.RetargetOpenPullRequestsAsync(githubActions.Repository, currentReleaseBranch, nextReleaseBranch, this._environment.RepoToken).ConfigureAwait(false);
+                await this.RetargetOpenPullRequestsAsync(githubActions.Repository, currentReleaseBranch, nextReleaseBranch).ConfigureAwait(false);
                 Log.Debug("Deleting superseded release branch {branch}", currentReleaseBranch);
                 this._gitClient.DeleteRemoteRef(currentReleaseBranch);
                 break;
@@ -295,6 +295,13 @@ internal sealed class CoreService : ICoreService
 
         Log.Debug("Removing vnext tag ready for next release");
         this._gitClient.DeleteRemoteRef($"vnext-{version}");
+
+        // a hotfix is released beside the release under development, which was cut before it: the fix has to reach that branch too
+        var releaseVersion = this._buildContext.BuildVersion.VersionAtBuildTime;
+        if (releaseVersion.Patch != 0 && this._environment.Ci is GitHubCiHost hotfixHost)
+        {
+            await this.MergeHotfixIntoOpenReleasesAsync(hotfixHost).ConfigureAwait(false);
+        }
     }
 
     // the release branch we just merged (release-{version}) was the default
@@ -330,8 +337,92 @@ internal sealed class CoreService : ICoreService
             await this._githubClient.SetDefaultBranchAsync(repository, nextReleaseBranch, this._environment.RepoToken).ConfigureAwait(false);
         }
 
+        // a hotfix is released beside the release under development, which stays as it is: nothing is based on the hotfix branch that should move onto it
+        if (releaseVersion.Patch == 0)
+        {
+            await this.RetargetOpenPullRequestsAsync(repository, mergedReleaseBranch, nextReleaseBranch).ConfigureAwait(false);
+        }
+
         Log.Debug("Deleting merged release branch {branch}", mergedReleaseBranch);
         this._gitClient.DeleteRemoteRef(mergedReleaseBranch);
+    }
+
+    // A hotfix lands on main, and the release under development was cut before it. Main is merged into that branch, by GitHub, with the bot's token (the
+    // ruleset lets the bot past its pull request rule). When they conflict, a branch of main is pushed and a pull request is opened for a person to resolve, with
+    // a first approval from Actions: the ruleset wants two reviews, and the bot that opens the request cannot approve its own.
+    private async Task MergeHotfixIntoOpenReleasesAsync(GitHubCiHost github)
+    {
+        var version = this._buildContext.BuildVersion.VersionAtBuildTime;
+        var hotfixBranch = $"release-{version.Major}.{version.Minor}.{version.Patch}";
+        var openReleases = this._gitClient.GetRemoteBranches("release-*").Where(b => !string.Equals(b, hotfixBranch, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (openReleases.Length == 0)
+        {
+            Log.Warning("Hotfix {version} has no open release branch to merge into", version);
+            return;
+        }
+
+        foreach (var release in openReleases)
+        {
+            await this.MergeHotfixIntoReleaseAsync(github, version.ToString(), release).ConfigureAwait(false);
+        }
+    }
+
+    private async Task MergeHotfixIntoReleaseAsync(GitHubCiHost github, string version, string release)
+    {
+        var source = this._buildContext.BaseBranch;
+        // the commit message of the merge, and the title of the pull request when they conflict: it stays in the graph, so it says what made it and why
+        var title = $"Automated: sync hotfix {version} to current release";
+        var outcome = await this._githubClient.MergeBranchAsync(github.Repository, release, source, title, this._environment.RepoToken).ConfigureAwait(false);
+
+        switch (outcome)
+        {
+            case MergeOutcome.Merged:
+                Log.Information("Merged hotfix {version} into {release}", version, release);
+                break;
+            case MergeOutcome.AlreadyUpToDate:
+                Log.Information("{release} already has hotfix {version}", release, version);
+                break;
+            case MergeOutcome.Conflict:
+                await this.OpenHotfixPullRequestAsync(github, version, release, source, title).ConfigureAwait(false);
+                break;
+        }
+    }
+
+    private async Task OpenHotfixPullRequestAsync(GitHubCiHost github, string version, string release, string source, string title)
+    {
+        var branch = $"hotfix-merge/{version}-into-{release}";
+        var body = PrCommentExtensions.ToHotfixMergeComment<GithubContent>(version, release, source, branch, this._buildContext.Tone);
+
+        await this._githubClient.CreateBranchAsync(github.Repository, branch, source, this._environment.RepoToken).ConfigureAwait(false);
+        var number = await this._githubClient.CreatePullRequestAsync(github.Repository, branch, release, title, body, this._environment.RepoToken).ConfigureAwait(false);
+        Log.Warning("Hotfix {version} conflicts with {release}: opened pull request {number} to resolve it", version, release, number);
+
+        try
+        {
+            await this._githubClient.ApprovePullRequestAsync(github.Repository, number, github.Token).ConfigureAwait(false);
+        }
+        catch (ApiException exception)
+        {
+            Log.Warning("Could not approve pull request {number}: {reason}. The repository must allow GitHub Actions to approve pull requests", number, exception.Message);
+        }
+    }
+
+    // The release branch a pull request was based on is about to be deleted. GitHub does not move the requests off it, and a request left on a deleted base
+    // cannot merge, so each is retargeted and its comment is replaced with one saying so: its branch has to take the new release branch before it can merge,
+    // as branches must be up to date with their target.
+    private async Task RetargetOpenPullRequestsAsync(string repository, string fromBranch, string toBranch)
+    {
+        var token = this._environment.RepoToken;
+        var pullRequests = await this._githubClient.GetOpenPullRequestNumbersAsync(repository, fromBranch, token).ConfigureAwait(false);
+
+        Log.Debug("Retargeting {count} open pull requests from {old} to {new}", pullRequests.Count, fromBranch, toBranch);
+        await this._githubClient.RetargetOpenPullRequestsAsync(repository, fromBranch, toBranch, token).ConfigureAwait(false);
+
+        var comment = PrCommentExtensions.ToRetargetedComment<GithubContent>(fromBranch, toBranch, this._buildContext.Tone);
+        foreach (var pullRequest in pullRequests)
+        {
+            await this._githubClient.UpsertPrCommentAsync(repository, pullRequest, comment, token).ConfigureAwait(false);
+        }
     }
 
     private ImmutableArray<VersionedBuildItem> CalculateComponents(ImmutableArray<BuildItem> intermediateItems, ChangeSummary changeSummary)
@@ -369,8 +460,35 @@ internal sealed class CoreService : ICoreService
             .ToHashSet();
     }
 
+    // Releases and hotfixes are the only things that reach the base branch, so the release branch has everything on it unless a hotfix was released after the
+    // release branch was cut and has not been merged in. Merging the release would then undo the hotfix, or conflict with it. A branch ruleset with "require
+    // branches to be up to date" says the same, but not everyone has one, and its message is no help.
+    private void EnsureTheReleaseBranchHasTheBaseBranch()
+    {
+        var pullRequest = this._buildContext.PullRequest!;
+        this._gitClient.Fetch(pullRequest.Target);
+        this._gitClient.Fetch(pullRequest.Source);
+
+        switch (this._gitClient.IsAncestor($"origin/{pullRequest.Target}", $"origin/{pullRequest.Source}"))
+        {
+            case false:
+                throw new ReleaseWorkflowException(
+                    $"{pullRequest.Source} does not have everything that is on {pullRequest.Target}: most likely a hotfix was released after {pullRequest.Source} was cut and has not been merged into it. "
+                    + $"Merge {pullRequest.Target} into {pullRequest.Source} (when a hotfix conflicts, a pull request has been opened for it), then build this pull request again.");
+            case null:
+                throw new ReleaseWorkflowException(
+                    $"Git could not compare {pullRequest.Source} with {pullRequest.Target}, so whether {pullRequest.Source} has everything that is on {pullRequest.Target} is not known. "
+                    + $"Check that both branches are fetched in full (the checkout needs the whole history), then build this pull request again.");
+        }
+    }
+
     private ImmutableArray<VersionedBuildItem> VersionsFromTag(HashSet<VersionedBuildItem> baseVersions)
     {
+        if (this._buildContext.BuildType == BuildType.VersioningPullRequest)
+        {
+            this.EnsureTheReleaseBranchHasTheBaseBranch();
+        }
+
         var tagName = this._buildContext.BuildType switch
         {
             BuildType.VersioningPullRequest => $"{this._buildContext.PullRequest!.Source.Replace("release-", string.Empty, StringComparison.Ordinal)}-components",
@@ -379,6 +497,16 @@ internal sealed class CoreService : ICoreService
         };
 
         var buildData = this.ReadTagData(tagName);
+
+        // A missing tag reads as an empty one, and an empty one releases nothing, with no error: the versioning pull request is built while the release
+        // candidate is still running and finds no record of it, or the release finds no record of the versioning pull request. Both are stopped here.
+        if (buildData.Components.Count == 0)
+        {
+            throw new ReleaseWorkflowException(this._buildContext.BuildType == BuildType.VersioningPullRequest
+                ? $"The release candidate has not recorded what it built: the tag '{tagName}' is missing or empty. Wait for the build of {this._buildContext.PullRequest!.Source} to finish and pass, then build this pull request again."
+                : $"The versioning pull request has not recorded what to release: the tag '{tagName}' is missing or empty. Build the pull request from the release branch into {this._buildContext.BaseBranch} and wait for it to pass.");
+        }
+
         // parse the json and map onto base versions only updating things that have actually changed - the
         // tag was written by an RC build, so its versions still carry the RC's prerelease suffix, which
         // needs stripping here so the versioning PR (and the release it feeds) land on the real version

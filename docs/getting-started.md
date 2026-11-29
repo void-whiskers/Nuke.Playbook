@@ -112,5 +112,9 @@ Four workflows drive a repository through its life. They are ordinary Nuke-gener
 | `major-release` | Manual, from `main` or `master` | `./build.sh ReleaseMajor` |
 | `hotfix` | Manual, from `main` or `master` | `./build.sh ReleaseHotFix` |
 
+The two manual workflows (`major-release` and `hotfix`) run on whichever branch you pick when you start them, and GitHub offers the default branch first, which is a release branch. A `workflow_dispatch`
+trigger cannot be limited to certain branches, so each workflow starts with a step that fails with "This workflow has to be run from main or master" unless it was started from one of those. Pick `main`
+or `master` under "Use workflow from" in the Actions tab, or run `gh workflow run major-release.yml --ref main`.
+
 Each needs the repository secrets and variables listed in [Configuration](configuration.md#in-github-actions), and a `NUKE_REPOTOKEN` personal access token with permission to change
-the default branch and retarget pull requests (the release workflows swap the default branch). The branch model behind them is in [The release flow](release-flow.md).
+the default branch and retarget pull requests (the release workflows swap the default branch). The branch model behind them is in [The release flow](release-flow.md). The settings and rulesets the repository needs are in [GitHub setup](github-setup.md).
