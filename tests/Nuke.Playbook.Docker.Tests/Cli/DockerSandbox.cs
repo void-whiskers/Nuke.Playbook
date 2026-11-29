@@ -8,6 +8,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Nuke.Playbook.TestHelpers;
 
 namespace Nuke.Playbook.Docker.Tests.Cli;
 
@@ -32,8 +33,9 @@ public sealed class DockerSandbox : IDisposable
         Directory.CreateDirectory(this.ConfigFolder);
         Environment.SetEnvironmentVariable("DOCKER_CONFIG", this.ConfigFolder);
 
-        // the first run on a machine pulls the image, and the pull's progress is in the output ahead of the container id
-        this._registry = LastLine(Docker("run -d --rm -p 127.0.0.1::5000 registry:2"));
+        // the first run on a machine pulls the image: the progress goes to stderr and the id to stdout, and read together the two arrive in either order, so only stdout is read
+        // (and the id is still picked out by its shape)
+        this._registry = DockerOutput.ContainerId(Docker("run -d --rm -p 127.0.0.1::5000 registry:2", stdoutOnly: true));
         try
         {
             var mapping = LastLine(Docker($"port {this._registry} 5000/tcp"));

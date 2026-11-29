@@ -9,6 +9,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Nuke.Playbook.TestHelpers;
 using Nuke.Playbook.TestHelpers.Fakes;
 
 namespace Nuke.Playbook.EndToEnd.Tests;
@@ -44,7 +45,7 @@ internal sealed class LocalNugetFeed : IDisposable
 
     public static LocalNugetFeed Start()
     {
-        var containerId = Docker($"run -d --rm -p 127.0.0.1::8080 {Image}").Trim();
+        var containerId = DockerOutput.ContainerId(Docker($"run -d --rm -p 127.0.0.1::8080 {Image}"));
 
         try
         {

@@ -6,6 +6,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using Nuke.Common.IO;
+using Nuke.Playbook.TestHelpers;
 
 namespace Nuke.Playbook.DotNet.EntityFramework.Tests.Cli;
 
@@ -26,7 +27,7 @@ public sealed class ScaffoldFixture : IDisposable
 
     public ScaffoldFixture()
     {
-        this._container = Run("docker", $"run -d --rm -e \"POSTGRES_PASSWORD={Password}\" -p 127.0.0.1::5432 postgres:16").Trim();
+        this._container = DockerOutput.ContainerId(Run("docker", $"run -d --rm -e \"POSTGRES_PASSWORD={Password}\" -p 127.0.0.1::5432 postgres:16"));
         try
         {
             var mapping = Run("docker", $"port {this._container} 5432/tcp").Trim().Split('\n')[0];
