@@ -2,6 +2,7 @@ group external
 FIGlet.Net
 Tommy
 Octokit
+Polly.Core
 SimpleInjector
 System.IO.Abstractions
 

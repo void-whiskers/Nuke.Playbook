@@ -18,8 +18,6 @@ public partial class MyContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.HasPostgresExtension("DatabaseVerification", "plpgsql_check");
-
         modelBuilder.Entity<AccessPolicy>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("AccessPolicy_pkey");

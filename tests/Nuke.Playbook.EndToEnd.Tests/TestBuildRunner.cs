@@ -141,7 +141,7 @@ internal static class TestBuildRunner
 
         if (overrides != null)
         {
-            build.WithPlugin(typeof(TestBuildRunner), overrides);
+            ((Internal.Build)build).WithAdditionalPlugin(typeof(TestBuildRunner), overrides);
         }
 
         return build.Run<T>(entry ?? PlaybookTarget.FullBuild);

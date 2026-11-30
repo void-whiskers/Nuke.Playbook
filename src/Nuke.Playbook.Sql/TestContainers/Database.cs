@@ -90,6 +90,21 @@ public sealed partial class Database
         return this._server.CreateHostConnection(this.Name);
     }
 
+    /// <summary>
+    /// Brings the database up as it is in production, by running the latest production image into it: no local image is built, nothing local is migrated and
+    /// nothing is verified. For a database that has not changed, so what is in production is what is in the repository.
+    /// </summary>
+    public async Task StartFromProductionImageAsync()
+    {
+        if (this._server.Container.State != TestcontainersStates.Running)
+        {
+            throw new InvalidOperationException($"The sql test server container '{this._server.Container.Name}' is not running.");
+        }
+
+        await this.RunBaseImageAsync().ConfigureAwait(false);
+        this._initialised = true;
+    }
+
     public async Task<DatabaseVerificationSummary> RunMigrationsAndVerifyAsync(Stopwatch stopwatch)
     {
         ArgumentNullException.ThrowIfNull(stopwatch);

@@ -42,6 +42,21 @@ public class FileRegistryTests
         fileSystem.File.Exists(_created).Should().BeTrue();
     }
 
+
+    [Fact]
+    public void ResetChanges_ForAFileChangedMoreThanOnce_RestoresWhatItFirstHeld()
+    {
+        // a project file is stamped with the version once for each build step that needs it: the second time, what it saw as the original was the first stamp
+        var fileSystem = new MockFileSystem();
+        fileSystem.AddFile(_modified, new MockFileData("stamped twice"));
+        using var registry = new FileRegistry(fileSystem);
+        registry.FileModified(_modified, "original");
+        registry.FileModified(_modified, "stamped once");
+
+        registry.ResetChanges();
+
+        fileSystem.File.ReadAllText(_modified).Should().Be("original");
+    }
     [Fact]
     public void ResetChanges_OnlyUndoesEachChangeOnce()
     {

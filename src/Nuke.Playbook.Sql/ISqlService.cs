@@ -12,5 +12,9 @@ namespace Nuke.Playbook.Sql;
 public interface ISqlService
 {
     Task RunDeploymentVerificationAsync();
+
+    /// <summary>Starts the named databases (by their image name) that have not been verified yet, whether or not they changed. Used when something else needs a database to be running.</summary>
+    Task EnsureDatabasesAsync(IReadOnlyCollection<string> names);
+
     bool TryGetDatabaseByName(string name, [NotNullWhen(true)] out IVerifiedDatabase? database);
 }
