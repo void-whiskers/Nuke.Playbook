@@ -63,6 +63,24 @@ public class OctopusEndToEndTests
         release.SelectedPackages.Should().ContainSingle().Which.Should().Match<SelectedPackage>(p => p.ActionName == "Deploy" && p.PackageReferenceName == "Lib.Deployment" && p.Version == "1.1.0-octo.1");
     }
 
+
+    [Fact]
+    public void AReleaseOfAProjectWhoseProcessAlsoUsesAnUnchangedPackage_GivesThatPackageItsCurrentVersion()
+    {
+        // the deployment process of 'web' uses both libraries' deployment packages; only Lib has changed, but Octopus wants a version for each
+        using var scenario = Scenario(octopus => octopus.WithProject("Default", "web", ("Lib.Deployment", "Deploy", "Lib.Deployment"), ("Other.Deployment", "DeployOther", "Other.Deployment")));
+        scenario.WithSecondLibrary("1.0.0");
+        scenario.PushBuild("feat/octo");
+
+        scenario.Expecting("OctopusCreateDeployments");
+        var result = this.Run(scenario);
+
+        result.ExitCode.Should().Be(0, result.Log);
+        var (_, release) = scenario.Octopus.CreatedReleases.Should().ContainSingle().Which;
+        release.SelectedPackages.Should().HaveCount(2);
+        release.SelectedPackages.Should().Contain(p => p.ActionName == "Deploy" && p.Version == "1.1.0-octo.1", "it changed");
+        release.SelectedPackages.Should().Contain(p => p.ActionName == "DeployOther" && p.Version == "1.0.0", "it did not, so it stays at the version it was released at");
+    }
     [Fact]
     public void AProjectThatDoesNotExistInOctopus_FailsTheBuildBeforeAnythingIsBuilt()
     {

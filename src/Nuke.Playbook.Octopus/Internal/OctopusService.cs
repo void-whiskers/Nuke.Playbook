@@ -425,6 +425,22 @@ internal sealed class OctopusService : IOctopusService
         }
     }
 
+    // every deployment artifact in the build, changed or not, by package id: an unchanged item is at the version it was last released at
+    private Dictionary<string, (Version Version, string Emoji)> CurrentArtifactVersions()
+    {
+        var isReleaseBuild = this._buildContext.IsBuildType(BuildType.Release);
+        var current = new Dictionary<string, (Version Version, string Emoji)>(StringComparer.Ordinal);
+        foreach (var item in this._buildContext.BuildItems.WithAction<IDeploymentArtifact>())
+        {
+            foreach (var artifact in item.Actions)
+            {
+                current[artifact.NativeFullName] = (SelectVersion(isReleaseBuild, item.Version.VersionAtBuildTime), artifact.Emoji);
+            }
+        }
+
+        return current;
+    }
+
     private async Task<(ReleaseResource Release, IReadOnlyDictionary<(string ActionName, string PackageReferenceName), string> EmojiByReferenceName)> CreateReleaseResourceAsync(ReleaseTarget target, string releaseNotesBody)
     {
         // Octopus's own SelectedPackages response (used below to build the artifact list)
@@ -434,15 +450,22 @@ internal sealed class OctopusService : IOctopusService
         // sides of the join available. PackageReferenceName is only unique *within* a step
         // (often the same default value, e.g. "package", across every step that deploys a
         // single package) so it's keyed by (ActionName, PackageReferenceName) together.
+        var changed = target.Release.Artifacts.ToDictionary(a => a.Artifact.NativeFullName, a => (Version: a.Version, a.Artifact.Emoji), StringComparer.Ordinal);
+
+        // A package the deployment process uses that this build did not change still has to be given a version, or Octopus refuses the release: it is
+        // released at the version it has now.
+        var unchanged = this.CurrentArtifactVersions();
         var selectedPackages = target.Template
             .Packages
-            .Join(target.Release.Artifacts, p => p.PackageId, a => a.Artifact.NativeFullName, (p, a) => new
+            .Select(p => (Package: p, Found: changed.TryGetValue(p.PackageId, out var c) ? c : unchanged.GetValueOrDefault(p.PackageId)))
+            .Where(p => p.Found != default)
+            .Select(p => new
             {
-                p.ActionName,
-                p.PackageReferenceName,
-                Version = a.Version.ToString(),
-                a.Artifact.Emoji,
-            }, StringComparer.Ordinal)
+                p.Package.ActionName,
+                p.Package.PackageReferenceName,
+                Version = p.Found.Version.ToString(),
+                p.Found.Emoji,
+            })
             .ToList();
 
         var emojiByReferenceName = selectedPackages.ToDictionary(p => (p.ActionName, p.PackageReferenceName), p => p.Emoji);
