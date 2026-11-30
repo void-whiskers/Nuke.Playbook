@@ -50,6 +50,47 @@ public class MultiComponentReleaseEndToEndTests
         scenario.DotNet.Packs.Select(p => p.Name).Should().ContainSingle().Which.Should().Be("Lib.csproj");
     }
 
+
+    [Fact]
+    public void ReleaseCandidate_WhenAMergedPullRequestHasTheVersionAllLabel_BumpsAndPacksEveryLibrary()
+    {
+        using var scenario = TwoLibraries($"{PackageScenario.Package}/Class1.cs");
+        scenario.Fixture.Git.CommitMessages = ["fix: the thing (#12)"];
+        scenario.Fixture.Github.IssueLabels["12"] = ["version:all"];
+
+        var result = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DotNetNugetPack"));
+
+        result.ExitCode.Should().Be(0, result.Log);
+        result.Log.Should().MatchRegex(@"src/Lib @ 1\.0\.0 => 1\.1\.0-rc\.\d+").And.MatchRegex(@"src/Other @ 1\.0\.0 => 1\.1\.0-rc\.\d+");
+        scenario.DotNet.Packs.Select(p => p.Name).Should().BeEquivalentTo(["Lib.csproj", "Other.csproj"]);
+    }
+
+    [Fact]
+    public void ReleaseCandidate_WhenNoMergedPullRequestHasTheLabel_BumpsOnlyWhatChanged()
+    {
+        using var scenario = TwoLibraries($"{PackageScenario.Package}/Class1.cs");
+        scenario.Fixture.Git.CommitMessages = ["fix: the thing (#12)"];
+        scenario.Fixture.Github.IssueLabels["12"] = ["bug"];
+
+        var result = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DotNetNugetPack"));
+
+        result.ExitCode.Should().Be(0, result.Log);
+        scenario.Fixture.Github.IssueLabelRequests.Should().ContainSingle().Which.Should().BeEquivalentTo(["12"]);
+        scenario.DotNet.Packs.Select(p => p.Name).Should().ContainSingle().Which.Should().Be("Lib.csproj");
+    }
+
+    [Fact]
+    public void PullRequestBuild_WithTheVersionAllLabel_VersionsEveryLibrary()
+    {
+        using var scenario = TwoLibraries($"{PackageScenario.Package}/Class1.cs");
+        scenario.Fixture.Github.PrLabels = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal) { "Version:All" };
+
+        var result = this.Run(scenario.PullRequestBuild("fix/thing", "release-1.1.0", number: 5).Expecting("CoreWorkflowTasks"));
+
+        result.ExitCode.Should().Be(0, result.Log);
+        result.Log.Should().MatchRegex(@"src/Lib @ 1\.0\.0 => 1\.1\.0").And.MatchRegex(@"src/Other @ 1\.0\.0 => 1\.1\.0");
+        scenario.Fixture.Github.IssueLabelRequests.Should().BeEmpty("a pull request build has its own labels");
+    }
     [Fact]
     public void ReleaseCandidate_WhenBothLibrariesChanged_BumpsBoth()
     {

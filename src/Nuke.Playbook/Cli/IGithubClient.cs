@@ -21,6 +21,9 @@ public interface IGithubClient
 
     Task<IReadOnlySet<string>> GetPrLabelsAsync(string fullRepo, int prNumber, string gitHubToken);
 
+    /// <summary>The labels of any of the issues or pull requests, together. A number that is neither is left out.</summary>
+    Task<IReadOnlySet<string>> GetIssueLabelsAsync(string fullRepo, IReadOnlySet<string> issueNumbers, string gitHubToken);
+
     /// <summary>Sequential build number per branch+event (not github.run_number, which is global to the workflow file).</summary>
     Task<string> GetSequentialBuildNumberAsync(string fullRepo, long runId, string branch, string eventName, string gitHubToken);
 

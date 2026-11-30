@@ -68,6 +68,7 @@ Things that matter, and that are easy to get wrong:
 
 - **Release notes** come from issues: reference them as `#123` in commit messages and pull request descriptions, and give each issue a `Release Notes` heading. See [The release flow](release-flow.md#release-notes).
 - **Deployment labels:** with the Octopus plugin, a pull request label `deploy:<environment>` asks for a deployment. The labels have to exist in the repository.
+- **Version everything label:** a pull request label `version:all` versions every component, see [The release flow](release-flow.md#versioning-everything). It has to exist in the repository.
 - **Packages:** images pushed to GitHub's container registry are published under `NUKE_DOCKERORG`; the repository must be allowed to publish packages there.
 - **Branch names:** feature branches `feat/...`, release branches `release-X.Y.Z`, and a hotfix branch `release-X.Y.Z` cut by the `hotfix` workflow. The workflows that cut branches (`major-release`, `hotfix`) must be started from `main` or
   `master`; see [Getting started](getting-started.md#5-workflows).
