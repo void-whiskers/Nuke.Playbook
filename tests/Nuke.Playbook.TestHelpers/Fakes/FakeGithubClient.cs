@@ -15,6 +15,7 @@ public sealed class FakeGithubClient : IGithubClient
 {
     private readonly List<(string Tag, string Title, string Body)> _createReleaseCalls = [];
     private readonly HashSet<string> _publishedReleases = new(StringComparer.Ordinal);
+    private readonly List<IReadOnlySet<string>> _issueLabelRequests = [];
 
     private readonly List<IReadOnlySet<string>> _releaseNoteRequests = [];
     private readonly List<(string From, string To)> _retargetCalls = [];
@@ -30,6 +31,12 @@ public sealed class FakeGithubClient : IGithubClient
     /// <summary>The repository's default branch; <see cref="SetDefaultBranchAsync"/> changes it.</summary>
     /// <summary>Failures to inject, see <see cref="FaultPlan"/>.</summary>
     public FaultPlan Faults { get; } = new();
+
+    /// <summary>The labels of the issues and pull requests, by number.</summary>
+    public IDictionary<string, string[]> IssueLabels { get; } = new Dictionary<string, string[]>(StringComparer.Ordinal);
+
+    /// <summary>The issues the build asked for labels of, one entry per request.</summary>
+    public IReadOnlyList<IReadOnlySet<string>> IssueLabelRequests => this._issueLabelRequests;
 
     public string DefaultBranch { get; set; } = "main";
 
@@ -71,6 +78,13 @@ public sealed class FakeGithubClient : IGithubClient
 
     public Task<IReadOnlySet<string>> GetPrLabelsAsync(string fullRepo, int prNumber, string gitHubToken) =>
         Task.FromResult(this.PrLabels);
+
+    public Task<IReadOnlySet<string>> GetIssueLabelsAsync(string fullRepo, IReadOnlySet<string> issueNumbers, string gitHubToken)
+    {
+        ArgumentNullException.ThrowIfNull(issueNumbers);
+        this._issueLabelRequests.Add(issueNumbers);
+        return Task.FromResult<IReadOnlySet<string>>(this.IssueLabels.Where(i => issueNumbers.Contains(i.Key)).SelectMany(i => i.Value).ToHashSet(StringComparer.OrdinalIgnoreCase));
+    }
 
     public Task<string> GetSequentialBuildNumberAsync(string fullRepo, long runId, string branch, string eventName, string gitHubToken) =>
         Task.FromResult(this.SequentialBuildNumber);

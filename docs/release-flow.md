@@ -42,6 +42,14 @@ which branch you cut.
      their comment is replaced with a notice (see [Open pull requests](#open-pull-requests-when-a-release-is-cut));
    - the `vnext` tag is removed.
 
+## Versioning everything
+
+Only components with changes are versioned and packed. To version every component whatever git says changed (a hotfix that should ship new packages for everything, say), put the label `version:all` on a pull
+request that is merged into the release branch. The pull request build itself versions everything. The release candidate is built from a push, with no pull request, so it reads the labels of the issues and
+pull requests named by the commits merged since the last release (a squash merge names its pull request, as `(#123)`): one with the label is enough, and it counts for every candidate built on that branch
+until the release is made. The candidate records every component in the `X.Y.Z-components` tag, so the versioning pull request and the release carry them all. Components marked as unversioned stay unversioned.
+The label has to exist in the repository, and the build reads it by name without regard to case.
+
 ## Release notes
 
 Reference issues in commit messages or pull request titles and descriptions as `#123`. For each referenced issue that exists in the repository, a section headed `Release Notes` (a Markdown heading of one to four `#`, for example `## Release Notes`) in the issue body
