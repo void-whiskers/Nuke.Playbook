@@ -244,6 +244,19 @@ public sealed class GithubClientTests
         (await this._client.FindOpenPullRequestAsync(Repo, "hotfix-merge/x", "release-1.2.0", Token).ConfigureAwait(true)).Should().Be(9);
         (await this._client.FindOpenPullRequestAsync(Repo, "other", "release-1.2.0", Token).ConfigureAwait(true)).Should().BeNull();
     }
+
+    [Fact]
+    public async Task GetIssueLabels_IsTheLabelsOfEveryIssueAndPullRequestTogether_LeavingOutANumberThatIsNeither()
+    {
+        this._api.Issue.Labels.GetAllForIssue("owner", "repo", 12).Returns(new List<Label> { Model<Label>("""{"name":"Version:All"}"""), Model<Label>("""{"name":"bug"}""") });
+        this._api.Issue.Labels.GetAllForIssue("owner", "repo", 13).Returns(new List<Label> { Model<Label>("""{"name":"deploy:staging"}""") });
+        this._api.Issue.Labels.GetAllForIssue("owner", "repo", 99).ThrowsAsync(NotFound());
+
+        var labels = await this._client.GetIssueLabelsAsync(Repo, new HashSet<string>(StringComparer.Ordinal) { "12", "13", "99" }, Token).ConfigureAwait(true);
+
+        labels.Should().BeEquivalentTo(["Version:All", "bug", "deploy:staging"]);
+        labels.Contains("VERSION:ALL").Should().BeTrue("label names are matched without regard to case");
+    }
     [Fact]
     public async Task GetDefaultBranch_ReturnsTheRepositoriesDefaultBranch()
     {
