@@ -39,6 +39,9 @@ internal sealed class CoreService : ICoreService
     private readonly IRetryPolicy _retry;
 
     // release-X.Y.Z with a patch number above 0
+    // the pull request label that versions every component
+    internal const string VersionEverythingLabel = "version:all";
+
     private static readonly Regex _hotfixBranchPattern = new(@"^release-\d+\.\d+\.[1-9]\d*$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     public CoreService(IBuildEnvironment environment, IBuildContextMutator buildContext, IBuildComponentRegistry componentRegistry, IFileRegistry fileRegistry, IGitClient gitClient, IFileSystem fileSystem, IGithubClient githubClient, IRetryPolicy retry)
@@ -609,10 +612,10 @@ internal sealed class CoreService : ICoreService
 
         // intersect known component directories with directory paths found from git changes
         // keep any component dirs that have changes somewhere under them
-        // get the component instances for those dirs from the component system or bump everything if it's a major change
+        // get the component instances for those dirs from the component system or bump everything if it's a major change or the version:all label is on
         var componentsChanged = baseVersions
             .Where(c => changedComponentDirs.Any(cd =>
-                ((string)cd.Parent).StartsWith(c.ItemFolder, StringComparison.OrdinalIgnoreCase)) || this._buildContext.BuildVersion.Diff == VersionBump.Major)
+                ((string)cd.Parent).StartsWith(c.ItemFolder, StringComparison.OrdinalIgnoreCase)) || this._buildContext.BuildVersion.Diff == VersionBump.Major || changeSummary.VersionEverything)
             .Concat(baseVersions.Where(b => b.Version.Original == Version.Empty))
             // exclude when it contains any IUnversioned items.
             .Where(i => !i.HasAction<IUnversioned>())
@@ -749,6 +752,25 @@ internal sealed class CoreService : ICoreService
         return await this._buildContext.ParsedMetaFiles.CreateBuildItemsAsync(this._componentRegistry).ConfigureAwait(false);
     }
 
+    // A label on a pull request says every component is versioned, whatever git says changed: a hotfix is released with all its packages new, say. A pull request
+    // build reads its own labels. The release candidate is built after the merge, from a push with no pull request, so it reads the labels of the issues and
+    // pull requests its commits name (a squash merge names its pull request), which is every one merged into the release branch since the last release.
+    private async Task<bool> LabelsVersionEverythingAsync(ChangeSummary changeSummary)
+    {
+        if (this._buildContext.PullRequest is { } pullRequest)
+        {
+            return pullRequest.Labels.Contains(VersionEverythingLabel, StringComparer.OrdinalIgnoreCase);
+        }
+
+        if (this._environment.Ci is GitHubCiHost github && this._buildContext.IsBuildType(BuildType.ReleaseCandidate) && changeSummary.ReferencedIssues.Count > 0)
+        {
+            var labels = await this._githubClient.GetIssueLabelsAsync(github.Repository, changeSummary.ReferencedIssues, github.Token).ConfigureAwait(false);
+            return labels.Contains(VersionEverythingLabel);
+        }
+
+        return false;
+    }
+
     private async Task<ChangeSummary> GetChangeSummaryAsync()
     {
         Log.Debug("Calculating change summary for build.");
@@ -787,6 +809,12 @@ internal sealed class CoreService : ICoreService
                     };
                     break;
                 }
+        }
+
+        if (await this.LabelsVersionEverythingAsync(changeSummary).ConfigureAwait(false))
+        {
+            Log.Information("Versioning every component: the {label} label is on the pull request, or on one that was merged into this branch", VersionEverythingLabel);
+            changeSummary = changeSummary with { VersionEverything = true };
         }
 
         // counts only: a large change would otherwise list every path

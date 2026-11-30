@@ -70,6 +70,28 @@ internal sealed class GithubClient : IGithubClient
         return pr.Labels.Select(l => l.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
+    public async Task<IReadOnlySet<string>> GetIssueLabelsAsync(string fullRepo, IReadOnlySet<string> issueNumbers, string gitHubToken)
+    {
+        ArgumentNullException.ThrowIfNull(issueNumbers);
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        var labels = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var issueNumber in issueNumbers)
+        {
+            try
+            {
+                var found = await client.Issue.Labels.GetAllForIssue(repoParts[0], repoParts[1], int.Parse(issueNumber, CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                labels.UnionWith(found.Select(l => l.Name));
+            }
+            catch (NotFoundException)
+            {
+                // a #n that is not an issue or pull request in this repository
+            }
+        }
+
+        return labels;
+    }
     // github.run_number is sequential per *workflow file*, across every branch/PR it ever builds - not what
     // you want for a "build 1, 2, 3..." shown against a single PR or repeated pushes to one branch. A PR's
     // head branch (or, for a push build, the branch itself) is unique to it though, so counting this
