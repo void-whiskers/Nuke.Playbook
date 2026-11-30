@@ -4,6 +4,7 @@ using Nuke.Playbook.Component;
 using Nuke.Playbook.Customisation.Art;
 using Nuke.Playbook.File.Registry;
 using Nuke.Playbook.Internal;
+using Nuke.Playbook.Internal.Retry;
 using Nuke.Playbook.TestHelpers.Fakes;
 using Nuke.Playbook.Versioning;
 using SimpleInjector;
@@ -27,7 +28,7 @@ public sealed class CoreServiceFinalMessageTests : IDisposable
 
     private string FinalMessage()
     {
-        new CoreService(this._environment, this._buildContext, new BuildComponentRegistry(this._container), this._fileRegistry, new FakeGitClient(), new FileSystem(), new FakeGithubClient()).SetFinalMessage();
+        new CoreService(this._environment, this._buildContext, new BuildComponentRegistry(this._container), this._fileRegistry, new FakeGitClient(), new FileSystem(), new FakeGithubClient(), new TransientRetryPolicy(TimeProvider.System)).SetFinalMessage();
         return this._environment.FinalMessage ?? string.Empty;
     }
 

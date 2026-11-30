@@ -27,8 +27,18 @@ public interface IGithubClient
     /// <summary>Pulls the "## Release Notes" section out of each referenced issue's body; skips missing issues or ones without that section.</summary>
     Task<IReadOnlyList<ReleaseNote>> GetReleaseNotesAsync(string fullRepo, IReadOnlySet<string> issueNumbers, string gitHubToken);
 
-    /// <summary>Creates a GitHub Release against an already-pushed tag.</summary>
-    Task CreateReleaseAsync(string fullRepo, string tagName, string title, string body, string gitHubToken);
+    /// <summary>
+    /// Makes sure there is a GitHub Release for an already-pushed tag, as a draft: nothing is created when the tag has a release already, draft or published, so a
+    /// retried release can ask again. A draft does not reserve the tag name as a published release does when the repository's releases are immutable.
+    /// </summary>
+    Task EnsureDraftReleaseAsync(string fullRepo, string tagName, string title, string body, string gitHubToken);
+
+    /// <summary>Publishes the draft release of a tag. Nothing happens when it is published already, and it fails when the tag has no release.</summary>
+    Task PublishReleaseAsync(string fullRepo, string tagName, string gitHubToken);
+
+    /// <summary>The number of the open pull request from one branch into another, or null when there is none.</summary>
+    Task<int?> FindOpenPullRequestAsync(string fullRepo, string headBranch, string baseBranch, string gitHubToken);
+
 
     /// <summary>The name of the repository's current default branch.</summary>
     Task<string> GetDefaultBranchAsync(string fullRepo, string gitHubToken);

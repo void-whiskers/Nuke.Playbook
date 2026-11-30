@@ -143,18 +143,18 @@ public class OctopusEndToEndTests
     }
 
     [Fact]
-    public void AReleaseThatAlreadyExists_FailsTheBuildWithoutCreatingAnother()
+    public void AReleaseThatAlreadyExists_IsTakenAsDoneAndNothingElseIsCreated()
     {
+        // what a retried release finds: the release a run that failed later had already made
         using var scenario = Scenario(octopus => octopus.ExistingReleases.Add("web/1.1.0-octo.1"));
         scenario.PushBuild("feat/octo");
 
-        scenario.Expecting("OctopusDeploymentPackagesPush").ExpectingFailure("OctopusCreateDeployments");
+        scenario.Expecting("OctopusDeploymentPackagesPush", "OctopusCreateDeployments");
         var result = this.Run(scenario);
 
-        result.ExitCode.Should().NotBe(0);
-        scenario.Octopus.CreatedReleases.Should().BeEmpty();
-        result.Log.Should().Contain("One or more octopus projects failed to create successfully!");
-        result.Log.Should().Contain("Release already exists for project 'web'");
+        result.ExitCode.Should().Be(0, result.Log);
+        scenario.Octopus.CreatedReleases.Should().BeEmpty("it is there already");
+        result.Log.Should().Contain("Release already exists for project 'web'").And.Contain("nothing to create");
     }
 
     [Fact]

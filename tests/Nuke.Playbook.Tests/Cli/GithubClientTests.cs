@@ -184,14 +184,66 @@ public sealed class GithubClientTests
     }
 
     [Fact]
-    public async Task CreateRelease_CreatesAReleaseForTheTagWithTheTitleAndBody()
+    public async Task EnsureDraftRelease_CreatesADraftReleaseForTheTagWithTheTitleAndBody()
     {
-        await this._client.CreateReleaseAsync(Repo, "v1.2.0", "Lib 1.2.0", "the notes", Token).ConfigureAwait(true);
+        await this._client.EnsureDraftReleaseAsync(Repo, "v1.2.0", "Lib 1.2.0", "the notes", Token).ConfigureAwait(true);
 
         await this._api.Repository.Release.Received(1).Create("owner", "repo",
-            Arg.Is<NewRelease>(r => r.TagName == "v1.2.0" && r.Name == "Lib 1.2.0" && r.Body == "the notes")).ConfigureAwait(true);
+            Arg.Is<NewRelease>(r => r.TagName == "v1.2.0" && r.Name == "Lib 1.2.0" && r.Body == "the notes" && r.Draft)).ConfigureAwait(true);
     }
 
+
+    [Fact]
+    public async Task EnsureDraftRelease_ForATagThatHasAReleaseAlready_CreatesNothing()
+    {
+        this._api.Repository.Release.GetAll("owner", "repo").Returns(new List<Release> { Model<Release>("""{"id":1,"tag_name":"v1.2.0","draft":true}""") });
+
+        await this._client.EnsureDraftReleaseAsync(Repo, "v1.2.0", "Lib 1.2.0", "the notes", Token).ConfigureAwait(true);
+
+        await this._api.Repository.Release.DidNotReceive().Create(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<NewRelease>()).ConfigureAwait(true);
+    }
+
+    [Fact]
+    public async Task PublishRelease_OfADraft_TakesItOutOfDraft()
+    {
+        this._api.Repository.Release.GetAll("owner", "repo").Returns(new List<Release> { Model<Release>("""{"id":7,"tag_name":"v1.2.0","draft":true}""") });
+
+        await this._client.PublishReleaseAsync(Repo, "v1.2.0", Token).ConfigureAwait(true);
+
+        await this._api.Repository.Release.Received(1).Edit("owner", "repo", 7, Arg.Is<ReleaseUpdate>(u => u.Draft == false)).ConfigureAwait(true);
+    }
+
+    [Fact]
+    public async Task PublishRelease_OfAReleaseThatIsPublishedAlready_ChangesNothing()
+    {
+        this._api.Repository.Release.GetAll("owner", "repo").Returns(new List<Release> { Model<Release>("""{"id":7,"tag_name":"v1.2.0","draft":false}""") });
+
+        await this._client.PublishReleaseAsync(Repo, "v1.2.0", Token).ConfigureAwait(true);
+
+        await this._api.Repository.Release.DidNotReceive().Edit("owner", "repo", 7, Arg.Any<ReleaseUpdate>()).ConfigureAwait(true);
+    }
+
+    [Fact]
+    public async Task PublishRelease_ForATagWithNoRelease_Fails()
+    {
+        this._api.Repository.Release.GetAll("owner", "repo").Returns(new List<Release>());
+
+        var act = () => this._client.PublishReleaseAsync(Repo, "v1.2.0", Token);
+
+        (await act.Should().ThrowAsync<ReleaseWorkflowException>().ConfigureAwait(true)).Which.Message.Should().Contain("v1.2.0");
+    }
+
+    [Fact]
+    public async Task FindOpenPullRequest_IsTheNumberOfTheOpenPullRequestFromTheHeadIntoTheBase_OrNull()
+    {
+        this._api.PullRequest.GetAllForRepository("owner", "repo", Arg.Is<PullRequestRequest>(r => r.State == ItemStateFilter.Open && r.Base == "release-1.2.0" && r.Head == "owner:hotfix-merge/x"))
+            .Returns(new List<PullRequest> { Model<PullRequest>("""{"number":9}""") });
+        this._api.PullRequest.GetAllForRepository("owner", "repo", Arg.Is<PullRequestRequest>(r => r.Head == "owner:other"))
+            .Returns(new List<PullRequest>());
+
+        (await this._client.FindOpenPullRequestAsync(Repo, "hotfix-merge/x", "release-1.2.0", Token).ConfigureAwait(true)).Should().Be(9);
+        (await this._client.FindOpenPullRequestAsync(Repo, "other", "release-1.2.0", Token).ConfigureAwait(true)).Should().BeNull();
+    }
     [Fact]
     public async Task GetDefaultBranch_ReturnsTheRepositoriesDefaultBranch()
     {

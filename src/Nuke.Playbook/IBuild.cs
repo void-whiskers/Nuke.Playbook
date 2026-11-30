@@ -2,7 +2,6 @@ using System.IO.Abstractions;
 using Nuke.Common.IO;
 using Nuke.Playbook.Context;
 using Nuke.Playbook.Customisation.Art;
-using SimpleInjector;
 
 namespace Nuke.Playbook;
 
@@ -21,12 +20,6 @@ public interface IBuild
 
     /// <summary>Pins the tone of the automated PR comments, which is otherwise picked at random per build.</summary>
     IBuild WithTone(Tone tone);
-
-    /// <summary>
-    /// Adds a plugin that runs after every plugin generated onto the build definition, so it can replace
-    /// anything they registered.
-    /// </summary>
-    IBuild WithPlugin(Type plugin, Action<Container, IPluginContext> registration);
 
     int Run<T>()
         where T : Playbook, new();

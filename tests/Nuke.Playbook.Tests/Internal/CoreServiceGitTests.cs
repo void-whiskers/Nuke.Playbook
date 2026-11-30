@@ -6,6 +6,7 @@ using Nuke.Playbook.Component;
 using Nuke.Playbook.Context;
 using Nuke.Playbook.File.Registry;
 using Nuke.Playbook.Internal;
+using Nuke.Playbook.Internal.Retry;
 using Nuke.Playbook.TestHelpers.Fakes;
 using Nuke.Playbook.Versioning;
 using SimpleInjector;
@@ -33,7 +34,7 @@ public sealed class CoreServiceGitTests : IDisposable
     }
 
     private CoreService CreateService() =>
-        new(this._environment, this._buildContext, new BuildComponentRegistry(this._container), this._fileRegistry, this._git, new FileSystem(), this._github);
+        new(this._environment, this._buildContext, new BuildComponentRegistry(this._container), this._fileRegistry, this._git, new FileSystem(), this._github, new TransientRetryPolicy(TimeProvider.System));
 
     private void SetVersion(Version original, Version? updated, BuildType buildType) =>
         this._buildContext.SetBuildVersion(new VersionSet { Original = original, Updated = updated }, buildType);

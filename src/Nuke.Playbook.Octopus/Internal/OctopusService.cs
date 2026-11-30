@@ -337,13 +337,37 @@ internal sealed class OctopusService : IOctopusService
         var existing = await this._octopusClient.FindReleaseByVersionAsync(release.Space, octoProject, releaseVersion).ConfigureAwait(false);
         if (existing != null)
         {
-            Log.Warning("Release already exists for project '{projectName}' ({channel}) [{version}]. Skipped!", release.ProjectName, channel, releaseVersion);
-            return Skipped(release, "Release already exists for this version", projectLink, releaseVersion);
+            // a retried release finds the release a failed run already made: that is the release wanted, so it is done
+            Log.Information("Release already exists for project '{projectName}' ({channel}) [{version}], so there is nothing to create", release.ProjectName, channel, releaseVersion);
+            return this.AlreadyCreated(release, existing, projectLink, releaseVersion);
         }
 
         var target = new ReleaseTarget(release, octoProject, projectLink, deployChannel, template, releaseVersion);
         Log.Debug("Creating octopus release for project '{projectName}' ({channel}) [{version}]", release.ProjectName, channel, releaseVersion);
         return await this.TryCreateReleaseAsync(target, releaseNotesBody, requestedDeploymentEnvironment).ConfigureAwait(false);
+    }
+
+    private OctopusReleaseSummary AlreadyCreated(OctopusProjectArtifacts release, ReleaseResource existing, string? projectLink, string version)
+    {
+        var releaseLink = existing.Links.TryGetValue("Web", out var webLink)
+            ? $"{this._settingsProvider.Settings.OctopusUrl}{webLink.AsString()}"
+            : null;
+
+        return new OctopusReleaseSummary
+        {
+            ProjectName = release.ProjectName,
+            Space = release.Space,
+            ProjectLink = projectLink,
+            Version = version,
+            ReleaseLink = releaseLink,
+            Artifacts = existing.SelectedPackages.Select(p => new OctopusReleaseArtifact
+            {
+                Name = p.ActionName,
+                Version = p.Version,
+                ReferenceName = p.PackageReferenceName,
+                Emoji = "📦",
+            }).ToArray(),
+        };
     }
 
     private static OctopusReleaseSummary Skipped(OctopusProjectArtifacts release, string reason, string? projectLink = null, string? version = null) =>

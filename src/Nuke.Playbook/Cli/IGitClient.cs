@@ -58,6 +58,12 @@ public interface IGitClient
     /// <summary>Pushes a refspec to origin, e.g. `origin/main:refs/heads/release-1.2.3` or a tag name.</summary>
     void Push(string refSpec, bool force = false);
 
-    /// <summary>Deletes a branch or tag on origin (`git push origin --delete`).</summary>
+    /// <summary>The commit a tag on origin points to (the commit an annotated tag points at), or null when origin has no such tag.</summary>
+    string? GetRemoteTagTarget(string tag);
+
+    /// <summary>Whether origin has a branch or a tag called `name`.</summary>
+    bool RemoteRefExists(string name);
+
+    /// <summary>Makes sure a branch or tag is not on origin (`git push origin --delete`): nothing happens when it is already gone, so a retried step can ask for it again.</summary>
     void DeleteRemoteRef(string name);
 }

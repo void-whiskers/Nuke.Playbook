@@ -56,7 +56,8 @@ public class Build : IBuild
         return this;
     }
 
-    public IBuild WithPlugin(Type plugin, Action<Container, IPluginContext> registration)
+    // Adds a plugin that runs after every plugin generated onto the build definition, so it can replace anything they registered. Only the end-to-end tests do.
+    internal IBuild WithAdditionalPlugin(Type plugin, Action<Container, IPluginContext> registration)
     {
         this._plugins.Add(new PluginRegistration(plugin, registration));
         return this;

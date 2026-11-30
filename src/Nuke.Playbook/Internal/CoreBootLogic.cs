@@ -10,6 +10,7 @@ using Nuke.Playbook.Extension;
 using Nuke.Playbook.File.Embedded;
 using Nuke.Playbook.File.Registry;
 using Nuke.Playbook.Internal.Github.Content;
+using Nuke.Playbook.Internal.Retry;
 using Nuke.Playbook.Meta.Internal;
 using Nuke.Playbook.Versioning;
 using Serilog;
@@ -58,9 +59,10 @@ internal static class CoreBootLogic
 
         var baseBranch = buildContext.BaseBranch;
         gitClient.Fetch(baseBranch);
-        var latestReleasedVersion = LatestReleasedVersion(gitClient, baseBranch);
+        var releaseInProgress = ReleaseInProgress(gitClient, environment.Repository.IsOnMainOrMasterBranch());
+        var latestReleasedVersion = LatestReleasedVersion(gitClient, baseBranch, releaseInProgress);
 
-        var (buildNumberData, pullRequest) = await WorkOutBuildNumberAsync(environment, gitClient, githubClient, latestReleasedVersion, baseBranch).ConfigureAwait(false);
+        var (buildNumberData, pullRequest) = await WorkOutBuildNumberAsync(environment, gitClient, githubClient, latestReleasedVersion, releaseInProgress, baseBranch).ConfigureAwait(false);
 
         var set = new VersionSet
         {
@@ -97,10 +99,18 @@ internal static class CoreBootLogic
         gitClient.SetConfig("user.email", "41898282+github-actions[bot]@users.noreply.github.com");
     }
 
-    private static Version LatestReleasedVersion(IGitClient gitClient, string baseBranch) =>
+    // The release under way, if any: on the main branch a vnext tag names it (null elsewhere, and on main when none is).
+    private static string? ReleaseInProgress(IGitClient gitClient, bool onMain) =>
+        onMain
+            ? gitClient.GetTagRefs("vnext-*").Select(t => t.TrimStart("refs/tags/vnext-")).SingleOrDefault()
+            : null;
+
+    // The version of the release under way is not "released" until the release has finished, even when its tag is already there (a run that failed after
+    // pushing the tag): the version is taken from the one before, so a release run again is the same release, not an ordinary build.
+    private static Version LatestReleasedVersion(IGitClient gitClient, string baseBranch, string? releaseInProgress) =>
         gitClient
             .GetTagsMergedInto(baseBranch)
-            .Where(t => !t.Contains('-', StringComparison.Ordinal))
+            .Where(t => !t.Contains('-', StringComparison.Ordinal) && !string.Equals(t, releaseInProgress, StringComparison.Ordinal))
             .GetLatestVersionFromTags() ?? new Version(0);
 
     private static void RegisterCoreServices(Container container)
@@ -126,16 +136,31 @@ internal static class CoreBootLogic
 
         // ICoreService registers here, not in IBase.Initialise - its constructor depends on
         // IBuildContextMutator, which only exists from this point on. See IBase.Initialise's comment.
+        container.RegisterInstance(TimeProvider.System);
+        container.RegisterSingleton<IRetryPolicy, TransientRetryPolicy>();
         container.Register<ICoreService, CoreService>();
     }
 
+    // The hotfix and major workflows work out a version and cut a branch. No plugin builds, publishes or deploys anything in them, so the plugins the build lists
+    // are not run: their settings are not checked either, and a hotfix is not stopped by an Octopus token it will never use.
+    private static bool IsAVersionOnlyWorkflow(IBase build) =>
+        build.ScheduledTargets.Contains(build.ReleaseMajor) || build.ScheduledTargets.Contains(build.ReleaseHotFix);
+
+    // plugins register last of all so anything they re-register overrides the core registration - and before the slow git/GitHub work, so a plugin missing a
+    // required parameter fails the build straight away. The ones added with WithAdditionalPlugin come after the generated ones, so they have the last word.
     private static void RunPlugins(IBase build, Container container)
     {
-        // plugins register last of all so anything they re-register overrides the core registration
-        // above - and before the slow git/GitHub work below, so a plugin missing a required parameter
-        // fails the build straight away. The additional plugins (end-to-end harness only) go after the
-        // generated ones, so they have the last word.
-        foreach (var registration in build.PluginRegistrations.Concat(IBase.AdditionalPlugins))
+        if (!IsAVersionOnlyWorkflow(build))
+        {
+            RegisterPlugins(build.PluginRegistrations, container);
+        }
+
+        RegisterPlugins(IBase.AdditionalPlugins, container);
+    }
+
+    private static void RegisterPlugins(IEnumerable<PluginRegistration> registrations, Container container)
+    {
+        foreach (var registration in registrations)
         {
             Log.Information("Running plugin {plugin}", registration.Plugin.Name);
             registration.Register(container, IBase.PluginContext);
@@ -145,7 +170,7 @@ internal static class CoreBootLogic
     // The version inputs for this build, and the pull request it is for (null when it isn't one): a release bump
     // target decides it outright, a pull request build is told by the CI host, anything else by the branch.
     private static async Task<(BuildNumberData BuildNumberData, PrInfo? PullRequest)> WorkOutBuildNumberAsync(
-        IBuildEnvironment environment, IGitClient gitClient, IGithubClient githubClient, Version latestReleasedVersion, string baseBranch)
+        IBuildEnvironment environment, IGitClient gitClient, IGithubClient githubClient, Version latestReleasedVersion, string? releaseInProgress, string baseBranch)
     {
         // state for build number calc
         var buildNumberData = new BuildNumberData(string.Empty, null, VersionBump.Minor, BuildType.Branch);
@@ -182,7 +207,7 @@ internal static class CoreBootLogic
         // if it's not a pr work out based on branch name being built
         else if (pullRequest == null)
         {
-            buildNumberData = await BuildNumberForBranchAsync(environment, gitClient, githubClient, latestReleasedVersion, buildNumberData).ConfigureAwait(false);
+            buildNumberData = await BuildNumberForBranchAsync(environment, githubClient, latestReleasedVersion, releaseInProgress, buildNumberData).ConfigureAwait(false);
         }
 
         return (buildNumberData, pullRequest);
@@ -212,7 +237,7 @@ internal static class CoreBootLogic
     }
 
     private static async Task<BuildNumberData> BuildNumberForBranchAsync(
-        IBuildEnvironment environment, IGitClient gitClient, IGithubClient githubClient, Version latestReleasedVersion, BuildNumberData buildNumberData)
+        IBuildEnvironment environment, IGithubClient githubClient, Version latestReleasedVersion, string? releaseInProgress, BuildNumberData buildNumberData)
     {
         // sequential per-branch build number for CI push builds - github.run_number is global
         // to the workflow file, so repeated pushes to different release-*/feat/ branches would
@@ -229,7 +254,7 @@ internal static class CoreBootLogic
         // main line, a release was merged.
         if (environment.Repository.IsOnMainOrMasterBranch())
         {
-            return BuildNumberForMergedRelease(gitClient, latestReleasedVersion, buildNumberData);
+            return BuildNumberForMergedRelease(latestReleasedVersion, releaseInProgress, buildNumberData);
         }
 
         if (environment.Repository.Branch?.StartsWith("feat/", StringComparison.OrdinalIgnoreCase) == true)
@@ -266,15 +291,9 @@ internal static class CoreBootLogic
         };
     }
 
-    private static BuildNumberData BuildNumberForMergedRelease(IGitClient gitClient, Version latestReleasedVersion, BuildNumberData buildNumberData)
+    private static BuildNumberData BuildNumberForMergedRelease(Version latestReleasedVersion, string? vNextTag, BuildNumberData buildNumberData)
     {
-        // look for vnext tag for the bump being made.
-        var vNextTag =
-            gitClient
-                .GetTagRefs("vnext-*")
-                .Select(t => t.TrimStart("refs/tags/vnext-"))
-                .SingleOrDefault();
-
+        // the vnext tag names the bump being made
         if (string.IsNullOrWhiteSpace(vNextTag) || !Version.TryParse(vNextTag, out var vnext))
         {
             Assert.Fail("Failed to parse vNext tag from refs/tags/vnext-*");

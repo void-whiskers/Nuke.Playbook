@@ -99,7 +99,8 @@ label `deploy:<environment>` (for example `deploy:staging`) asks for automatic d
 
 - **Central package versions do not version dependants.** Only `paket.dependencies` and `paket.lock` at the repository root are watched: a change to either versions every .NET component that uses Paket. A change
   to `Directory.Packages.props`, or to a project's NuGet `packages.lock.json`, versions nothing, although every project using the packages is affected. Version those components by changing something in them.
-- **A release that fails part of the way is not designed to be repeated.** Promoting tags the release, then (on GitHub) creates the release, cuts the next release branch, hands the default branch over, deletes
-  the merged branch and finally removes the `vnext` marker. A failure leaves everything done before it in place. Running the promote again repeats every step, and is expected to stop at the first one that cannot be
-  repeated (GitHub refuses a second release for a tag, and git refuses to move a tag that exists), so finish the remaining steps by hand: cut the next `release-x.y.z` branch, make it the default, delete the merged
-  branch and delete the `vnext-x.y.z` tag.
+- **A release that fails part of the way is finished by running it again.** Promoting tags the release, creates the GitHub release as a draft, cuts the next release branch, hands the default branch over, merges a
+  hotfix into the open release, publishes the GitHub release and finally removes the `vnext` marker. Each step checks what is there before it changes anything, so run the `main` workflow again (re-run the
+  failed run, or push to `main`): steps that are done say so and are skipped, and the `vnext` tag, which stays until the very end, makes the run a release again. Failures that look transient (GitHub or the network
+  being unavailable) are retried up to three times, after 2, 4 and 8 seconds, before the run fails. Two things are never repaired by a run: a release tag that already points at a different commit (a tag is never
+  moved, and the run fails saying so), and a GitHub release that was published by hand. A major release that failed is finished the same way, by running the workflow again.

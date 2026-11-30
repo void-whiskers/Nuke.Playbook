@@ -38,7 +38,7 @@ Targets are thin: they resolve one `I<Plugin>Service` from the SimpleInjector co
 
 - Do not regenerate the GitHub Actions workflows with `nuke --generate-configuration`. They carry manual edits (`AutoGenerate = false`). Hand-edit `.github/workflows/*.yml` and diff against git. Reasons in `../engram/tools/nuke-playbook.md`.
 - Core types and extension members that plugin libraries use are public API, including their unused members. Everything else is internal unless something outside the assembly needs it.
-- `InternalsVisibleTo` goes only to a library's own test project.
+- `InternalsVisibleTo` goes only to test projects that test that library: its own unit-test project and, where necessary, the shared test helpers and the end-to-end project (see `../engram/standards/coding/csharp.md`).
 - `docs/` and `README.md` are user-facing. Edit them only when asked; design notes go in Engram.
 - Plugin libraries are never referenced from core `Nuke.Playbook`.
 

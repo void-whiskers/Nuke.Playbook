@@ -3,6 +3,7 @@ using Nuke.Common.IO;
 using Nuke.Common.Tooling;
 using Nuke.Common.Tools.Git;
 using Nuke.Common.Utilities;
+using Serilog;
 
 namespace Nuke.Playbook.Cli.Internal;
 
@@ -121,8 +122,34 @@ internal sealed class GitClient : IGitClient
         }
     }
 
-    public void DeleteRemoteRef(string name) =>
+    public string? GetRemoteTagTarget(string tag)
+    {
+        // a lightweight tag is listed with its commit; an annotated tag is listed with the tag object, and again as `^{}` with the commit it points at
+        var lines = GitTasks
+            .Git($"ls-remote origin refs/tags/{tag} refs/tags/{tag}^{{}}", workingDirectory: this._workingDirectory, logInvocation: true, logOutput: false)
+            .Select(o => o.Text)
+            .Where(line => !string.IsNullOrWhiteSpace(line))
+            .ToArray();
+
+        var line = lines.FirstOrDefault(l => l.EndsWith("^{}", StringComparison.Ordinal)) ?? lines.FirstOrDefault();
+        return line?.Split('\t', ' ')[0];
+    }
+
+    public bool RemoteRefExists(string name) =>
+        GitTasks
+            .Git($"ls-remote origin refs/heads/{name} refs/tags/{name}", workingDirectory: this._workingDirectory, logInvocation: true, logOutput: false)
+            .Any(o => !string.IsNullOrWhiteSpace(o.Text));
+
+    public void DeleteRemoteRef(string name)
+    {
+        if (!this.RemoteRefExists(name))
+        {
+            Log.Debug("{name} is not on origin, so there is nothing to delete", name);
+            return;
+        }
+
         GitTasks.Git($"push origin --delete {name}", workingDirectory: this._workingDirectory, logInvocation: true, logOutput: true);
+    }
 
     // git diff/log need custom exit-code handling GitTasks.Git doesn't support (0=no output,
     // 1=has output, >1=error) - raw ProcessTasks, same as before this was extracted.

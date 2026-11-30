@@ -10,6 +10,7 @@ using Nuke.Playbook.Customisation.Art;
 using Nuke.Playbook.Extension;
 using Nuke.Playbook.File.Registry;
 using Nuke.Playbook.Internal;
+using Nuke.Playbook.Internal.Retry;
 using Nuke.Playbook.Meta;
 using Nuke.Playbook.TestHelpers.Fakes;
 using SimpleInjector;
@@ -109,6 +110,7 @@ public class IBaseServicesTests
         IBase.Container.RegisterInstance<IBuildContextMutator>(buildContext);
         IBase.Container.RegisterInstance<IGitClient>(gitClient);
         IBase.Container.RegisterInstance<IGithubClient>(new GithubClient(new GitHubApiClientFactory()));
+        IBase.Container.RegisterInstance<IRetryPolicy>(new TransientRetryPolicy(TimeProvider.System));
         IBase.Container.Register<ICoreService, CoreService>();
 
         // mirrors Playbook.OnBuildInitialized() - constructs directly rather than resolving, so this
