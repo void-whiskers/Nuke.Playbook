@@ -29,6 +29,7 @@ public sealed class FakeGitClient : IGitClient
 
     // every tag known to the fake remote: seeded, or created by CreateTag
     private readonly Dictionary<string, string> _tags = [];
+    private readonly Dictionary<string, string> _tagTargets = [];
     public IReadOnlyCollection<(string Key, string Value)> ConfigCalls => this._configCalls;
     public IReadOnlyCollection<string> FetchCalls => this._fetchCalls;
     public IReadOnlyCollection<(string Name, string Message, string? Target)> TagCalls => this._tagCalls;
@@ -57,6 +58,9 @@ public sealed class FakeGitClient : IGitClient
 
     /// <summary>Which pushes the remote refuses, by refspec; a refused push throws as git does and changes nothing on the remote.</summary>
     public Func<string, bool>? RejectPush { get; set; }
+
+    /// <summary>Failures to inject, see <see cref="FaultPlan"/>.</summary>
+    public FaultPlan Faults { get; } = new();
 
     public string CurrentCommit { get; set; } = "0000000000000000000000000000000000000000";
 
@@ -101,14 +105,17 @@ public sealed class FakeGitClient : IGitClient
 
     public void CreateTag(string name, string message, string? target = null)
     {
+        this.Faults.Trip($"git tag {name}");
         this._tagCalls.Add((name, message, target));
         this._tags[name] = message;
+        this._tagTargets[name] = target ?? this.CurrentCommit;
         FakeLog.Did("git", $"tag {name}");
     }
 
     public void Push(string refSpec, bool force = false)
     {
         ArgumentNullException.ThrowIfNull(refSpec);
+        this.Faults.Trip($"git push {refSpec}");
         if (this.RejectPush?.Invoke(refSpec) == true)
         {
             FakeLog.Did("git", $"push {refSpec} REJECTED");
@@ -127,8 +134,13 @@ public sealed class FakeGitClient : IGitClient
         }
     }
 
+    public string? GetRemoteTagTarget(string tag) => this._tags.ContainsKey(tag) ? this._tagTargets.GetValueOrDefault(tag, this.CurrentCommit) : null;
+
+    public bool RemoteRefExists(string name) => this._tags.ContainsKey(name) || this.RemoteBranches.Contains(name, StringComparer.Ordinal);
+
     public void DeleteRemoteRef(string name)
     {
+        this.Faults.Trip($"git delete {name}");
         this._deleteRemoteRefCalls.Add(name);
         FakeLog.Did("git", $"delete remote ref {name}");
         this._tags.Remove(name);
@@ -136,7 +148,14 @@ public sealed class FakeGitClient : IGitClient
     }
 
     /// <summary>Adds a tag to the fake remote, with an optional annotated message.</summary>
-    public void SeedTag(string name, string message = "") => this._tags[name] = message;
+    public void SeedTag(string name, string message = "", string? target = null)
+    {
+        this._tags[name] = message;
+        if (target != null)
+        {
+            this._tagTargets[name] = target;
+        }
+    }
 
     // the glob patterns git takes here only ever use `*`
     private static bool Matches(string pattern, string value) =>

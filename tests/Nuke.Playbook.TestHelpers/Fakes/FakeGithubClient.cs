@@ -14,6 +14,7 @@ namespace Nuke.Playbook.TestHelpers.Fakes;
 public sealed class FakeGithubClient : IGithubClient
 {
     private readonly List<(string Tag, string Title, string Body)> _createReleaseCalls = [];
+    private readonly HashSet<string> _publishedReleases = new(StringComparer.Ordinal);
 
     private readonly List<IReadOnlySet<string>> _releaseNoteRequests = [];
     private readonly List<(string From, string To)> _retargetCalls = [];
@@ -27,6 +28,9 @@ public sealed class FakeGithubClient : IGithubClient
     public IReadOnlySet<string> PrLabels { get; set; } = new HashSet<string>(StringComparer.Ordinal);
 
     /// <summary>The repository's default branch; <see cref="SetDefaultBranchAsync"/> changes it.</summary>
+    /// <summary>Failures to inject, see <see cref="FaultPlan"/>.</summary>
+    public FaultPlan Faults { get; } = new();
+
     public string DefaultBranch { get; set; } = "main";
 
     public string SequentialBuildNumber { get; set; } = "1";
@@ -41,6 +45,9 @@ public sealed class FakeGithubClient : IGithubClient
     public Exception? CreateReleaseFailure { get; set; }
 
     public IReadOnlyCollection<(string Tag, string Title, string Body)> CreateReleaseCalls => this._createReleaseCalls;
+    /// <summary>The tags whose GitHub release has been published; a release is a draft until it is.</summary>
+    public IReadOnlyCollection<string> PublishedReleases => this._publishedReleases;
+
     public IReadOnlyCollection<string> SetDefaultBranchCalls => this._setDefaultBranchCalls;
     /// <summary>The numbers of the open pull requests, by the branch they are based on. A retarget moves them to the new base, as GitHub does.</summary>
     public IDictionary<string, List<int>> OpenPullRequests { get; } = new Dictionary<string, List<int>>(StringComparer.Ordinal);
@@ -75,19 +82,20 @@ public sealed class FakeGithubClient : IGithubClient
         return Task.FromResult<IReadOnlyList<ReleaseNote>>(this.ReleaseNotes.Where(n => issueNumbers.Contains(n.IssueId)).ToArray());
     }
 
-    public Task CreateReleaseAsync(string fullRepo, string tagName, string title, string body, string gitHubToken)
+    public Task EnsureDraftReleaseAsync(string fullRepo, string tagName, string title, string body, string gitHubToken)
     {
+        this.Faults.Trip($"github create release {tagName}");
         if (this.CreateReleaseFailure != null)
         {
             FakeLog.Did("github", $"create release {tagName} FAILED");
             throw this.CreateReleaseFailure;
         }
 
-        // the API refuses a second release for a tag (422 already_exists)
+        // a tag that has a release already (draft or published) needs nothing
         if (this._createReleaseCalls.Any(call => string.Equals(call.Tag, tagName, StringComparison.Ordinal)))
         {
-            FakeLog.Did("github", $"create release {tagName} REFUSED: it already exists");
-            throw new InvalidOperationException($"A release for tag {tagName} already exists");
+            FakeLog.Did("github", $"create release {tagName}: it exists already");
+            return Task.CompletedTask;
         }
 
         this._createReleaseCalls.Add((tagName, title, body));
@@ -95,10 +103,33 @@ public sealed class FakeGithubClient : IGithubClient
         return Task.CompletedTask;
     }
 
+    public Task PublishReleaseAsync(string fullRepo, string tagName, string gitHubToken)
+    {
+        this.Faults.Trip($"github publish release {tagName}");
+        if (!this._createReleaseCalls.Any(call => string.Equals(call.Tag, tagName, StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException($"There is no release for {tagName} to publish");
+        }
+
+        if (this._publishedReleases.Add(tagName))
+        {
+            FakeLog.Did("github", $"publish release {tagName}");
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<int?> FindOpenPullRequestAsync(string fullRepo, string headBranch, string baseBranch, string gitHubToken)
+    {
+        var found = this._createPullRequestCalls.FirstOrDefault(c => string.Equals(c.Head, headBranch, StringComparison.Ordinal) && string.Equals(c.Base, baseBranch, StringComparison.Ordinal));
+        return Task.FromResult<int?>(found == default ? null : found.Number);
+    }
+
     public Task<string> GetDefaultBranchAsync(string fullRepo, string gitHubToken) => Task.FromResult(this.DefaultBranch);
 
     public Task SetDefaultBranchAsync(string fullRepo, string branchName, string gitHubToken)
     {
+        this.Faults.Trip($"github set default {branchName}");
         this._setDefaultBranchCalls.Add(branchName);
         FakeLog.Did("github", $"set default branch {branchName}");
         this.DefaultBranch = branchName;
@@ -110,6 +141,7 @@ public sealed class FakeGithubClient : IGithubClient
 
     public Task RetargetOpenPullRequestsAsync(string fullRepo, string fromBranch, string toBranch, string gitHubToken)
     {
+        this.Faults.Trip($"github retarget {fromBranch}");
         this._retargetCalls.Add((fromBranch, toBranch));
         if (this.OpenPullRequests.TryGetValue(fromBranch, out var moved))
         {
@@ -124,6 +156,7 @@ public sealed class FakeGithubClient : IGithubClient
 
     public Task<MergeOutcome> MergeBranchAsync(string fullRepo, string intoBranch, string fromBranch, string message, string gitHubToken)
     {
+        this.Faults.Trip($"github merge {fromBranch} into {intoBranch}");
         this._mergeCalls.Add((intoBranch, fromBranch, message, gitHubToken));
         FakeLog.Did("github", $"merge {fromBranch} into {intoBranch}: {this.MergeResult}");
         return Task.FromResult(this.MergeResult);
@@ -131,6 +164,7 @@ public sealed class FakeGithubClient : IGithubClient
 
     public Task<bool> CreateBranchAsync(string fullRepo, string newBranch, string fromBranch, string gitHubToken)
     {
+        this.Faults.Trip($"github create branch {newBranch}");
         this._createBranchCalls.Add((newBranch, fromBranch, gitHubToken));
         FakeLog.Did("github", $"create branch {newBranch} from {fromBranch}");
         return Task.FromResult(true);
@@ -138,6 +172,7 @@ public sealed class FakeGithubClient : IGithubClient
 
     public Task<int> CreatePullRequestAsync(string fullRepo, string headBranch, string baseBranch, string title, string body, string gitHubToken)
     {
+        this.Faults.Trip($"github open pull request {headBranch}");
         var number = 900 + this._createPullRequestCalls.Count;
         this._createPullRequestCalls.Add((number, headBranch, baseBranch, title, body, gitHubToken));
         FakeLog.Did("github", $"open pull request {number} from {headBranch} into {baseBranch}");
@@ -146,6 +181,7 @@ public sealed class FakeGithubClient : IGithubClient
 
     public Task ApprovePullRequestAsync(string fullRepo, int prNumber, string gitHubToken)
     {
+        this.Faults.Trip($"github approve {prNumber}");
         if (this.ApproveFailure != null)
         {
             return Task.FromException(this.ApproveFailure);
@@ -158,6 +194,7 @@ public sealed class FakeGithubClient : IGithubClient
 
     public Task UpsertPrCommentAsync(string fullRepo, int prNumber, string body, string gitHubToken)
     {
+        this.Faults.Trip($"github comment {prNumber}");
         this._upsertCommentCalls.Add((prNumber, body));
         FakeLog.Did("github", $"comment on pull request {prNumber}");
         return Task.CompletedTask;

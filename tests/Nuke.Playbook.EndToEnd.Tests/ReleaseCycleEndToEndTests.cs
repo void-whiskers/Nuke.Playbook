@@ -343,4 +343,44 @@ public class ReleaseCycleEndToEndTests
         scenario.Fixture.Github.CreatePullRequestCalls.Should().BeEmpty();
         scenario.Fixture.Github.CreateBranchCalls.Should().BeEmpty();
     }
+
+    [Fact]
+    public void ReleaseHotFix_DoesNotNeedTheSettingsOfThePluginsTheBuildLists()
+    {
+        // OctopusBuild lists the Octopus plugin, which needs a url and a token in CI; a hotfix is cut from a build that has neither
+        using var scenario = new PackageScenario(releasedVersion: "1.1.0");
+        scenario.Fixture.Github.DefaultBranch = "main";
+
+        scenario.Expecting("CutHotFixBranch", "ReleaseHotFix");
+        var result = scenario.ReleaseHotFixWorkflow().Run<OctopusBuild>(PlaybookTarget.ReleaseHotFix);
+
+        result.ExitCode.Should().Be(0, result.Log);
+        scenario.Fixture.Git.PushCalls.Should().ContainSingle().Which.RefSpec.Should().Be("origin/main:refs/heads/release-1.1.1");
+    }
+
+    [Fact]
+    public void ReleaseMajor_DoesNotNeedTheSettingsOfThePluginsTheBuildLists()
+    {
+        using var scenario = new PackageScenario();
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+
+        scenario.Expecting("CutMajorBranch", "ReleaseMajor");
+        var result = scenario.ReleaseMajorWorkflow().Run<OctopusBuild>(PlaybookTarget.ReleaseMajor);
+
+        result.ExitCode.Should().Be(0, result.Log);
+        scenario.Fixture.Git.RemoteBranches.Should().BeEquivalentTo(["release-2.0.0"]);
+    }
+
+    [Fact]
+    public void AnOrdinaryBuild_StillNeedsTheSettingsOfThePluginsTheBuildLists()
+    {
+        using var scenario = new PackageScenario();
+
+        scenario.ExpectingFailure("CoreBoot");
+        var result = scenario.PushBuild("main").Run<OctopusBuild>();
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("Octopus Token is required when running in CI");
+    }
 }

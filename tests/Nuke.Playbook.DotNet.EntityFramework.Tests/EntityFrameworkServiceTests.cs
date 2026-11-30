@@ -83,6 +83,18 @@ public class EntityFrameworkServiceTests
         this._cli.Requests.Should().BeEmpty();
     }
 
+
+    [Fact]
+    public async Task Scaffold_AsksForTheDatabasesOfTheContextsItGenerates_EvenWhenTheDatabasesHaveNotChanged()
+    {
+        this._sql.Has("Db", "dbo");
+        this._sql.Has("Other", "dbo");
+        this.Items(Item("Data", database: "Db"), Item("More", database: "Db"), Item("Other", database: "Other", changed: false));
+
+        await this.Service().ScaffoldAsync();
+
+        this._sql.Ensured.Should().Equal("Db");
+    }
     [Fact]
     public async Task Scaffold_ForADatabaseTheBuildDoesNotHave_ReportsEveryContextThatNamesOne()
     {
@@ -215,6 +227,14 @@ public class EntityFrameworkServiceTests
         private readonly Dictionary<string, IVerifiedDatabase> _databases = [];
 
         public Task RunDeploymentVerificationAsync() => Task.CompletedTask;
+
+        public List<string> Ensured { get; } = [];
+
+        public Task EnsureDatabasesAsync(IReadOnlyCollection<string> names)
+        {
+            this.Ensured.AddRange(names);
+            return Task.CompletedTask;
+        }
 
         public bool TryGetDatabaseByName(string name, [NotNullWhen(true)] out IVerifiedDatabase? database) =>
             this._databases.TryGetValue(name, out database);

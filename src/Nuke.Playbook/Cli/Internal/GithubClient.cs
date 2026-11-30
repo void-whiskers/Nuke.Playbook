@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Nuke.Playbook.Changes;
 using Nuke.Playbook.Internal;
 using Octokit;
+using Serilog;
 
 namespace Nuke.Playbook.Cli.Internal;
 
@@ -143,18 +144,63 @@ internal sealed class GithubClient : IGithubClient
         return notes;
     }
 
-    // creates a GitHub Release against an already-pushed tag. the release (unlike the tag itself) is what
-    // surfaces in the repo's Releases tab with rendered markdown notes.
-    public async Task CreateReleaseAsync(string fullRepo, string tagName, string title, string body, string gitHubToken)
+    // a draft keeps the tag name free (releases can be immutable, which reserves the name of a published one for ever), so the release is published last, once
+    // everything else has worked. The release (unlike the tag itself) is what surfaces in the repo's Releases tab with rendered markdown notes.
+    public async Task EnsureDraftReleaseAsync(string fullRepo, string tagName, string title, string body, string gitHubToken)
     {
         var repoParts = fullRepo.Split('/');
         var client = this._clients.Create(gitHubToken);
+
+        if (await FindReleaseAsync(client, repoParts, tagName).ConfigureAwait(false) != null)
+        {
+            Log.Information("A GitHub release for {tag} exists already, so it is not created", tagName);
+            return;
+        }
 
         await client.Repository.Release.Create(repoParts[0], repoParts[1], new NewRelease(tagName)
         {
             Name = title,
             Body = body,
+            Draft = true,
         }).ConfigureAwait(false);
+    }
+
+    public async Task PublishReleaseAsync(string fullRepo, string tagName, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        var release = await FindReleaseAsync(client, repoParts, tagName).ConfigureAwait(false)
+            ?? throw new ReleaseWorkflowException($"There is no GitHub release for {tagName} to publish");
+        if (!release.Draft)
+        {
+            Log.Information("The GitHub release for {tag} is published already", tagName);
+            return;
+        }
+
+        await client.Repository.Release.Edit(repoParts[0], repoParts[1], release.Id, new ReleaseUpdate { Draft = false }).ConfigureAwait(false);
+    }
+
+    // drafts are not returned by the get-by-tag call, so the list is searched (GetAll follows every page of it)
+    private static async Task<Release?> FindReleaseAsync(IGitHubClient client, string[] repoParts, string tagName)
+    {
+        var releases = await client.Repository.Release.GetAll(repoParts[0], repoParts[1]).ConfigureAwait(false);
+        return releases.FirstOrDefault(r => string.Equals(r.TagName, tagName, StringComparison.Ordinal));
+    }
+
+    public async Task<int?> FindOpenPullRequestAsync(string fullRepo, string headBranch, string baseBranch, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        var pullRequests = await client.PullRequest.GetAllForRepository(repoParts[0], repoParts[1], new PullRequestRequest
+        {
+            State = ItemStateFilter.Open,
+            Base = baseBranch,
+            Head = $"{repoParts[0]}:{headBranch}",
+        }).ConfigureAwait(false);
+
+        return pullRequests.Count == 0 ? null : pullRequests[0].Number;
     }
 
     public async Task<string> GetDefaultBranchAsync(string fullRepo, string gitHubToken)

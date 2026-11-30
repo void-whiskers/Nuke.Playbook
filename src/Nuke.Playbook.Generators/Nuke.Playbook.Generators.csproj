@@ -12,7 +12,13 @@
     <!-- the dll sits in the package's analyzers folder, where a separate pdb would not travel with it -->
     <DebugType>embedded</DebugType>
     <Description>Source generator that wires every IPlaybookPlugin on a Playbook build definition into its boot sequence</Description>
-  <Version>0.1.0</Version><AssemblyVersion>0.1.0</AssemblyVersion><FileVersion>0.1.0.9999</FileVersion><InformationalVersion>0.1.0-local.9999.ac411bda3aba0b403f633dcfdcd13509d354e43b</InformationalVersion><PackageId>Nuke.Playbook.Generators</PackageId><PackageVersion>0.1.0-local.9999</PackageVersion></PropertyGroup>
+    <Version>0.0.0</Version>
+    <AssemblyVersion>0.0.0</AssemblyVersion>
+    <FileVersion>0.0.0.0</FileVersion>
+    <InformationalVersion>0.0.0</InformationalVersion>
+    <PackageId>Nuke.Playbook.Generators</PackageId>
+    <PackageVersion>0.0.0</PackageVersion>
+  </PropertyGroup>
   <ItemGroup>
     <!-- deliberately not paket-managed: the external group targets net8.0, this must be netstandard2.0 to load in the compiler.
          4.7.0 keeps the minimum supported compiler version low. -->

@@ -11,7 +11,8 @@ internal sealed class FileRegistry : IFileRegistry
     private readonly ConcurrentQueue<(AbsolutePath, string)> _deletedFiles = new();
     private readonly IFileSystem _fileSystem;
 
-    private readonly ConcurrentQueue<(AbsolutePath, string)> _modifiedFiles = new();
+    // the first original of each file: a file changed a second time was already changed, so what that call saw is not the original
+    private readonly ConcurrentDictionary<AbsolutePath, string> _modifiedFiles = new();
 
     public FileRegistry(IFileSystem fileSystem)
     {
@@ -27,7 +28,7 @@ internal sealed class FileRegistry : IFileRegistry
 
     public void FileModified(AbsolutePath file, string original)
     {
-        this._modifiedFiles.Enqueue((file, original));
+        this._modifiedFiles.TryAdd(file, original);
     }
 
     public void FileDeleted(AbsolutePath file, string original)
@@ -46,9 +47,12 @@ internal sealed class FileRegistry : IFileRegistry
             this._fileSystem.File.Delete(created);
         }
 
-        while (this._modifiedFiles.TryDequeue(out (AbsolutePath file, string original) modified))
+        foreach (var file in this._modifiedFiles.Keys)
         {
-            this._fileSystem.File.WriteAllText(modified.file, modified.original);
+            if (this._modifiedFiles.TryRemove(file, out var original))
+            {
+                this._fileSystem.File.WriteAllText(file, original);
+            }
         }
 
         while (this._deletedFiles.TryDequeue(out (AbsolutePath file, string original) deleted))

@@ -17,6 +17,7 @@ using Nuke.Playbook.File.Registry;
 using Nuke.Playbook.Internal.Github;
 using Nuke.Playbook.Internal.Github.Content;
 using Nuke.Playbook.Internal.Models;
+using Nuke.Playbook.Internal.Retry;
 using Nuke.Playbook.Versioning;
 using Octokit;
 using Serilog;
@@ -35,11 +36,12 @@ internal sealed class CoreService : ICoreService
     private readonly IFileSystem _fileSystem;
     private readonly IGitClient _gitClient;
     private readonly IGithubClient _githubClient;
+    private readonly IRetryPolicy _retry;
 
     // release-X.Y.Z with a patch number above 0
     private static readonly Regex _hotfixBranchPattern = new(@"^release-\d+\.\d+\.[1-9]\d*$", RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    public CoreService(IBuildEnvironment environment, IBuildContextMutator buildContext, IBuildComponentRegistry componentRegistry, IFileRegistry fileRegistry, IGitClient gitClient, IFileSystem fileSystem, IGithubClient githubClient)
+    public CoreService(IBuildEnvironment environment, IBuildContextMutator buildContext, IBuildComponentRegistry componentRegistry, IFileRegistry fileRegistry, IGitClient gitClient, IFileSystem fileSystem, IGithubClient githubClient, IRetryPolicy retry)
     {
         this._environment = environment;
         this._buildContext = buildContext;
@@ -48,6 +50,7 @@ internal sealed class CoreService : ICoreService
         this._gitClient = gitClient;
         this._fileSystem = fileSystem;
         this._githubClient = githubClient;
+        this._retry = retry;
     }
 
     public async Task ReleaseMajorAsync()
@@ -65,36 +68,57 @@ internal sealed class CoreService : ICoreService
                 $"A hotfix is open ({string.Join(", ", hotfixBranches)}). Finish and release it before cutting a major release, so that nothing in it is left out of the new branch.");
         }
 
-        Assert.True(releaseBranches.Length == 1,
-            $"Expected exactly one release-x.x.x branch, found {releaseBranches.Length}: {string.Join(", ", releaseBranches)}");
-        var currentReleaseBranch = releaseBranches[0];
         var nextReleaseBranch = $"release-{majorVersion.Major}.{majorVersion.Minor}.{majorVersion.Patch}";
-
-        if (string.Equals(currentReleaseBranch, nextReleaseBranch, StringComparison.OrdinalIgnoreCase))
+        var cutAlready = releaseBranches.Contains(nextReleaseBranch, StringComparer.OrdinalIgnoreCase);
+        if (cutAlready && releaseBranches.Length == 1)
         {
-            Log.Warning("Major release already exists: {existingRelease}, nothing to do", currentReleaseBranch);
+            Log.Warning("Major release already exists: {existingRelease}, nothing to do", nextReleaseBranch);
             return;
         }
 
-        // the new branch is cut from the release branch, so it has to have everything that has been released: a hotfix on the base branch that is not in it would be lost
-        this.EnsureTheReleaseBranchHasTheBaseBranch(currentReleaseBranch, this._buildContext.BaseBranch, "run the major release again");
+        // two branches are what a major release that failed part of the way leaves: the new one is cut, and the old one is not yet gone
+        var expected = cutAlready ? 2 : 1;
+        Assert.True(releaseBranches.Length == expected,
+            $"Expected {(cutAlready ? $"{nextReleaseBranch} and the release branch it was cut from" : "exactly one release-x.x.x branch")}, found {releaseBranches.Length}: {string.Join(", ", releaseBranches)}");
+        var currentReleaseBranch = releaseBranches.First(b => !string.Equals(b, nextReleaseBranch, StringComparison.OrdinalIgnoreCase));
 
-        Log.Information("Cutting major release branch {branch} from {current}", nextReleaseBranch, currentReleaseBranch);
-        this._gitClient.Push($"origin/{currentReleaseBranch}:refs/heads/{nextReleaseBranch}");
+        if (cutAlready)
+        {
+            Log.Information("{next} is cut already, so the major release carries on from {current}", nextReleaseBranch, currentReleaseBranch);
+        }
+        else
+        {
+            // the new branch is cut from the release branch, so it has to have everything that has been released: a hotfix on the base branch that is not in it would be lost
+            this.EnsureTheReleaseBranchHasTheBaseBranch(currentReleaseBranch, this._buildContext.BaseBranch, "run the major release again");
+
+            Log.Information("Cutting major release branch {branch} from {current}", nextReleaseBranch, currentReleaseBranch);
+            await this.StepAsync($"Cut {nextReleaseBranch}", () => this._gitClient.Push($"origin/{currentReleaseBranch}:refs/heads/{nextReleaseBranch}")).ConfigureAwait(false);
+        }
 
         switch (this._environment.Ci)
         {
             case GitHubCiHost githubActions:
-                Log.Debug("Setting {branch} as the default branch", nextReleaseBranch);
-                await this._githubClient.SetDefaultBranchAsync(githubActions.Repository, nextReleaseBranch, this._environment.RepoToken).ConfigureAwait(false);
-                await this.RetargetOpenPullRequestsAsync(githubActions.Repository, currentReleaseBranch, nextReleaseBranch).ConfigureAwait(false);
-                Log.Debug("Deleting superseded release branch {branch}", currentReleaseBranch);
-                this._gitClient.DeleteRemoteRef(currentReleaseBranch);
+                await this.StepAsync($"Make {nextReleaseBranch} the default branch", () => this.EnsureDefaultBranchAsync(githubActions.Repository, nextReleaseBranch)).ConfigureAwait(false);
+                await this.StepAsync("Retarget the open pull requests", () => this.RetargetOpenPullRequestsAsync(githubActions.Repository, currentReleaseBranch, nextReleaseBranch)).ConfigureAwait(false);
+                await this.StepAsync($"Delete the superseded release branch {currentReleaseBranch}", () => this._gitClient.DeleteRemoteRef(currentReleaseBranch)).ConfigureAwait(false);
                 break;
             case AzureCiHost:
                 // TODO(#5): default branch swap not supported for Azure DevOps repos yet
                 break;
         }
+    }
+
+    private async Task EnsureDefaultBranchAsync(string repository, string branch)
+    {
+        var defaultBranch = await this._githubClient.GetDefaultBranchAsync(repository, this._environment.RepoToken).ConfigureAwait(false);
+        if (string.Equals(defaultBranch, branch, StringComparison.OrdinalIgnoreCase))
+        {
+            Log.Debug("{branch} is already the default branch", branch);
+            return;
+        }
+
+        Log.Debug("Setting {branch} as the default branch", branch);
+        await this._githubClient.SetDefaultBranchAsync(repository, branch, this._environment.RepoToken).ConfigureAwait(false);
     }
 
     // manually triggered hotfix branch cut - creates release-x.x.x from main's HEAD for the current
@@ -277,44 +301,77 @@ internal sealed class CoreService : ICoreService
         this._gitClient.Push(vnextTag);
     }
 
+    // Every step looks at what is there before it changes anything, so a release that failed part of the way is run again by running it again: a step that is
+    // done says so and moves on. The vnext tag is the record that a release is under way, and is the last thing to go; the GitHub release is a draft until the
+    // end, so a failure never leaves a published release (a name that can be reserved for ever) that the rest of the release did not reach.
     private async Task ReleaseAsync(BuildTagData buildData, ReleaseNotesSummary releaseNotes)
     {
         Log.Information("Release build detected, running versioning actions");
         var version = this._buildContext.BuildVersion.VersionAtBuildTime.ToString();
         var markdown = releaseNotes.ToMarkdown(includeArtifacts: true);
-        Log.Debug("Updating component version tag");
-        this._gitClient.CreateTag("component-versions", buildData.ToJson());
-        this._gitClient.Push("component-versions", force: true);
-        Log.Debug("Creating release tag {tag} @ {commit}", version, this._environment.Repository.Commit);
-        this._gitClient.CreateTag(version, markdown);
-        this._gitClient.Push(version);
-        var existingCandidateComponentsTag = $"{version}-components";
-        Log.Debug("Removing stale version components tag {tag}", existingCandidateComponentsTag);
-        this._gitClient.DeleteRemoteRef(existingCandidateComponentsTag);
+        await this.StepAsync("Update the component versions tag", () =>
+        {
+            this._gitClient.CreateTag("component-versions", buildData.ToJson());
+            this._gitClient.Push("component-versions", force: true);
+        }).ConfigureAwait(false);
+
+        await this.StepAsync($"Tag the release {version}", () => this.EnsureReleaseTag(version, markdown)).ConfigureAwait(false);
+        await this.StepAsync($"Remove the candidate tag {version}-components", () => this._gitClient.DeleteRemoteRef($"{version}-components")).ConfigureAwait(false);
 
         // the tag alone doesn't surface in the Releases tab - create the host's release object too
         switch (this._environment.Ci)
         {
             case GitHubCiHost githubActions:
-                Log.Debug("Creating GitHub release {tag}", version);
-                await this._githubClient.CreateReleaseAsync(githubActions.Repository, version, version, markdown, githubActions.Token).ConfigureAwait(false);
+                await this.StepAsync($"Create the GitHub release {version}", () => this._githubClient.EnsureDraftReleaseAsync(githubActions.Repository, version, version, markdown, githubActions.Token)).ConfigureAwait(false);
                 await this.HandOverToNextReleaseBranchAsync(githubActions.Repository).ConfigureAwait(false);
+
+                // a hotfix is released beside the release under development, which was cut before it: the fix has to reach that branch too
+                if (this._buildContext.BuildVersion.VersionAtBuildTime.Patch != 0)
+                {
+                    await this.MergeHotfixIntoOpenReleasesAsync(githubActions).ConfigureAwait(false);
+                }
+
+                await this.StepAsync($"Publish the GitHub release {version}", () => this._githubClient.PublishReleaseAsync(githubActions.Repository, version, githubActions.Token)).ConfigureAwait(false);
                 break;
             case AzureCiHost:
                 // TODO(#6): create an Azure DevOps release with the notes attached
                 break;
         }
 
-        Log.Debug("Removing vnext tag ready for next release");
-        this._gitClient.DeleteRemoteRef($"vnext-{version}");
-
-        // a hotfix is released beside the release under development, which was cut before it: the fix has to reach that branch too
-        var releaseVersion = this._buildContext.BuildVersion.VersionAtBuildTime;
-        if (releaseVersion.Patch != 0 && this._environment.Ci is GitHubCiHost hotfixHost)
-        {
-            await this.MergeHotfixIntoOpenReleasesAsync(hotfixHost).ConfigureAwait(false);
-        }
+        await this.StepAsync("Remove the vnext tag, ready for the next release", () => this._gitClient.DeleteRemoteRef($"vnext-{version}")).ConfigureAwait(false);
     }
+
+    // A tag is never moved: one on origin that is on this commit is the work of an earlier run of this release, and one on another commit is not ours to touch.
+    private void EnsureReleaseTag(string version, string markdown)
+    {
+        var commit = this._gitClient.GetCurrentCommit();
+        var existing = this._gitClient.GetRemoteTagTarget(version);
+        if (existing == null)
+        {
+            Log.Debug("Creating release tag {tag} @ {commit}", version, commit);
+            this._gitClient.CreateTag(version, markdown);
+            this._gitClient.Push(version);
+            return;
+        }
+
+        if (!string.Equals(existing, commit, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ReleaseWorkflowException($"The tag {version} is on origin at {existing}, not at this commit ({commit}). A tag is never moved, so the release cannot be finished here: find out what made it.");
+        }
+
+        Log.Information("Release tag {tag} is already on origin at this commit", version);
+    }
+
+    // runs one step of the release, again when it failed for a reason that passes (GitHub or the network being briefly unavailable)
+    private Task StepAsync(string description, Action step) =>
+        this._retry.RunAsync(description, () =>
+        {
+            step();
+            return Task.CompletedTask;
+        });
+
+    private Task StepAsync(string description, Func<Task> step) => this._retry.RunAsync(description, step);
+
 
     // the release branch we just merged (release-{version}) was the default
     // branch throughout its development, so it can't be auto-deleted on merge -
@@ -328,35 +385,28 @@ internal sealed class CoreService : ICoreService
         var nextReleaseVersion = releaseVersion.ApplyBump(VersionBump.Minor);
         var nextReleaseBranch = $"release-{nextReleaseVersion.Major}.{nextReleaseVersion.Minor}.{nextReleaseVersion.Patch}";
         var mergedReleaseBranch = $"release-{releaseVersion.Major}.{releaseVersion.Minor}.{releaseVersion.Patch}";
-        if (this._gitClient.GetRemoteBranches(nextReleaseBranch).Count != 0)
+
+        await this.StepAsync($"Cut the next release branch {nextReleaseBranch}", () =>
         {
-            Log.Debug("Next release branch {branch} already exists, not creating it", nextReleaseBranch);
-        }
-        else
-        {
+            if (this._gitClient.GetRemoteBranches(nextReleaseBranch).Count != 0)
+            {
+                Log.Debug("Next release branch {branch} already exists, not creating it", nextReleaseBranch);
+                return;
+            }
+
             Log.Information("Creating next release branch {branch}", nextReleaseBranch);
             this._gitClient.Push($"HEAD:refs/heads/{nextReleaseBranch}");
-        }
+        }).ConfigureAwait(false);
 
-        var defaultBranch = await this._githubClient.GetDefaultBranchAsync(repository, this._environment.RepoToken).ConfigureAwait(false);
-        if (string.Equals(defaultBranch, nextReleaseBranch, StringComparison.OrdinalIgnoreCase))
-        {
-            Log.Debug("{branch} is already the default branch", nextReleaseBranch);
-        }
-        else
-        {
-            Log.Debug("Setting {branch} as the default branch", nextReleaseBranch);
-            await this._githubClient.SetDefaultBranchAsync(repository, nextReleaseBranch, this._environment.RepoToken).ConfigureAwait(false);
-        }
+        await this.StepAsync($"Make {nextReleaseBranch} the default branch", () => this.EnsureDefaultBranchAsync(repository, nextReleaseBranch)).ConfigureAwait(false);
 
         // a hotfix is released beside the release under development, which stays as it is: nothing is based on the hotfix branch that should move onto it
         if (releaseVersion.Patch == 0)
         {
-            await this.RetargetOpenPullRequestsAsync(repository, mergedReleaseBranch, nextReleaseBranch).ConfigureAwait(false);
+            await this.StepAsync("Retarget the open pull requests", () => this.RetargetOpenPullRequestsAsync(repository, mergedReleaseBranch, nextReleaseBranch)).ConfigureAwait(false);
         }
 
-        Log.Debug("Deleting merged release branch {branch}", mergedReleaseBranch);
-        this._gitClient.DeleteRemoteRef(mergedReleaseBranch);
+        await this.StepAsync($"Delete the merged release branch {mergedReleaseBranch}", () => this._gitClient.DeleteRemoteRef(mergedReleaseBranch)).ConfigureAwait(false);
     }
 
     // A hotfix lands on main, and the release under development was cut before it. Main is merged into that branch, by GitHub, with the bot's token (the
@@ -384,7 +434,7 @@ internal sealed class CoreService : ICoreService
         var source = this._buildContext.BaseBranch;
         // the commit message of the merge, and the title of the pull request when they conflict: it stays in the graph, so it says what made it and why
         var title = $"Automated: sync hotfix {version} to current release";
-        var outcome = await this._githubClient.MergeBranchAsync(github.Repository, release, source, title, this._environment.RepoToken).ConfigureAwait(false);
+        var outcome = await this._retry.RunAsync($"Merge the hotfix into {release}", () => this._githubClient.MergeBranchAsync(github.Repository, release, source, title, this._environment.RepoToken)).ConfigureAwait(false);
 
         switch (outcome)
         {
@@ -395,7 +445,7 @@ internal sealed class CoreService : ICoreService
                 Log.Information("{release} already has hotfix {version}", release, version);
                 break;
             case MergeOutcome.Conflict:
-                await this.OpenHotfixPullRequestAsync(github, version, release, source, title).ConfigureAwait(false);
+                await this.StepAsync($"Open the pull request that merges the hotfix into {release}", () => this.OpenHotfixPullRequestAsync(github, version, release, source, title)).ConfigureAwait(false);
                 break;
         }
     }
@@ -406,7 +456,9 @@ internal sealed class CoreService : ICoreService
         var body = PrCommentExtensions.ToHotfixMergeComment<GithubContent>(version, release, source, branch, this._buildContext.Tone);
 
         await this._githubClient.CreateBranchAsync(github.Repository, branch, source, this._environment.RepoToken).ConfigureAwait(false);
-        var number = await this._githubClient.CreatePullRequestAsync(github.Repository, branch, release, title, body, this._environment.RepoToken).ConfigureAwait(false);
+        var token = this._environment.RepoToken;
+        var number = await this._githubClient.FindOpenPullRequestAsync(github.Repository, branch, release, token).ConfigureAwait(false)
+            ?? await this._githubClient.CreatePullRequestAsync(github.Repository, branch, release, title, body, token).ConfigureAwait(false);
         Log.Warning("Hotfix {version} conflicts with {release}: opened pull request {number} to resolve it", version, release, number);
 
         try
@@ -724,6 +776,10 @@ internal sealed class CoreService : ICoreService
             case GitHubCiHost { IsPullRequest: true, PullRequestNumber: { } pullRequestNumber } githubActions:
                 {
                     var prReferencedIssues = await this._githubClient.GetPrReferencedIssuesAsync(githubActions.Repository, pullRequestNumber, githubActions.Token).ConfigureAwait(false);
+
+                    // the pull request is an issue to GitHub, so its own body is read for a "## Release Notes" section like any referenced issue: a change that has no ticket
+                    // can say what it did in its description. (Once merged, the squashed commit names the pull request, so the notes carry on into the release.)
+                    prReferencedIssues = new HashSet<string>(prReferencedIssues, StringComparer.Ordinal) { pullRequestNumber.ToString(CultureInfo.InvariantCulture) };
                     changeSummary = new ChangeSummary
                     {
                         ChangedBuildFiles = changeSummary.ChangedBuildFiles,

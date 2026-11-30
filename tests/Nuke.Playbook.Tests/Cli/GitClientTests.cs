@@ -75,6 +75,29 @@ public sealed class GitClientTests : IDisposable
         this._client.GetTagMessage("v1.0.0").Should().Be("moved");
     }
 
+
+    [Fact]
+    public void GetRemoteTagTarget_OfAnAnnotatedTagOnOrigin_IsTheCommitItPointsAt_AndNullWhenOriginHasNoSuchTag()
+    {
+        this._client.CreateTag("v1.0.0", "release");
+        this._client.Push("v1.0.0");
+
+        this._client.GetRemoteTagTarget("v1.0.0").Should().Be(this._git.Git("rev-parse HEAD"));
+        this._client.GetRemoteTagTarget("v2.0.0").Should().BeNull();
+    }
+
+    [Fact]
+    public void DeleteRemoteRef_OfATagThatIsGone_DoesNothing_SoAStepThatDeletesCanBeRepeated()
+    {
+        this._client.CreateTag("v1.0.0", "release");
+        this._client.Push("v1.0.0");
+
+        this._client.DeleteRemoteRef("v1.0.0");
+        this._client.RemoteRefExists("v1.0.0").Should().BeFalse();
+
+        var again = () => this._client.DeleteRemoteRef("v1.0.0");
+        again.Should().NotThrow();
+    }
     [Fact]
     public void GetTagMessage_ForATagThatDoesNotExist_IsNull()
     {

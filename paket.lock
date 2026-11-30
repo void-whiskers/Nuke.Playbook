@@ -245,6 +245,7 @@ NUGET
       OmniSharp.Extensions.LanguageServer.Shared (>= 0.19.9)
     OmniSharp.Extensions.LanguageServer.Shared (0.19.9)
       OmniSharp.Extensions.LanguageProtocol (>= 0.19.9)
+    Polly.Core (8.9.1)
     PolyType (1.4.1)
     SharpZipLib (1.4.2)
     SimpleInfoName (3.2)

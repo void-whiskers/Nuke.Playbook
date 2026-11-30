@@ -45,6 +45,7 @@ group external
     nuget Octopus.Client ~> 22
     nuget Microsoft.Build.NoTargets ~> 3
     nuget Octokit ~> 14
+    nuget Polly.Core ~> 8
     nuget System.Security.Cryptography.Pkcs ~> 10
 
 group workshop

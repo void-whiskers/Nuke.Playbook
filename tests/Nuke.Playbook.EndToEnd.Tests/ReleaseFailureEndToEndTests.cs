@@ -7,8 +7,8 @@ using Xunit.Abstractions;
 namespace Nuke.Playbook.EndToEnd.Tests;
 
 // What a release that fails part of the way leaves behind. The release workflow is a sequence of changes to git and GitHub that cannot be undone as a
-// whole: these tests state where each failure stops it, and so what state a person finds the repository in. They describe how it works today; where a
-// test says a run cannot be repeated, that is the thing to change if the flow is made re-runnable.
+// whole: these tests state where each failure stops it, and so what state a person finds the repository in. Running the release again finishes it: see
+// RetryableReleaseEndToEndTests, which fails every step in turn.
 // [Collection] - see BareBuildEndToEndTests.
 [Collection(EndToEndRuns.Name)]
 public class ReleaseFailureEndToEndTests
@@ -145,22 +145,22 @@ public class ReleaseFailureEndToEndTests
     }
 
     [Fact]
-    public void Promote_RunAgainAfterTheReleaseWasPublished_IsAnOrdinaryBuild_AndTheNextBranchIsNeverCut()
+    public void Promote_RunAgainAfterTheNextBranchWasRefused_FinishesTheRelease()
     {
         using var scenario = this.ReadyToPromote();
         scenario.Fixture.Git.RejectPush = IsTheNextReleaseBranch;
         this.Run(scenario.PushBuild("main", runId: 103).Expecting("DotNetPromote").ExpectingFailure("CoreWorkflowTasks").ExpectingWork("git: tag 1.1.0", "github: create release 1.1.0"), PlaybookTarget.Promote).ExitCode.Should().NotBe(0);
         scenario.Fixture.Git.RejectPush = null;
 
-        // the cause is gone (the branch would now be accepted), but the release is already tagged, so the run is no longer a promotion: it is an
-        // ordinary build, that succeeds and leaves the release unfinished - see "Known limitations" in docs/release-flow.md
+        // the release is tagged already, which does not make the run an ordinary build: the vnext tag says the release is not finished
         var again = this.Run(scenario.PushBuild("main", runId: 104).Expecting("Promote"), PlaybookTarget.Promote);
 
-        again.ExitCode.Should().Be(0);
-        again.BuildType.Should().NotBe("Release");
+        again.ExitCode.Should().Be(0, again.Log);
+        again.BuildType.Should().Be("Release");
         scenario.Fixture.Github.CreateReleaseCalls.Should().ContainSingle("the second run made no second release");
-        scenario.Fixture.Git.RemoteBranches.Should().BeEquivalentTo(["release-1.1.0"], "the next branch is still not cut");
-        scenario.Fixture.Github.SetDefaultBranchCalls.Should().BeEmpty();
+        scenario.Fixture.Github.PublishedReleases.Should().Equal("1.1.0");
+        scenario.Fixture.Git.RemoteBranches.Should().BeEquivalentTo(["release-1.2.0"]);
+        scenario.Fixture.Git.GetTagRefs("vnext-*").Should().BeEmpty();
     }
 
     [Fact]

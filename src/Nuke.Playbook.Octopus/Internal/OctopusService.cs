@@ -337,13 +337,37 @@ internal sealed class OctopusService : IOctopusService
         var existing = await this._octopusClient.FindReleaseByVersionAsync(release.Space, octoProject, releaseVersion).ConfigureAwait(false);
         if (existing != null)
         {
-            Log.Warning("Release already exists for project '{projectName}' ({channel}) [{version}]. Skipped!", release.ProjectName, channel, releaseVersion);
-            return Skipped(release, "Release already exists for this version", projectLink, releaseVersion);
+            // a retried release finds the release a failed run already made: that is the release wanted, so it is done
+            Log.Information("Release already exists for project '{projectName}' ({channel}) [{version}], so there is nothing to create", release.ProjectName, channel, releaseVersion);
+            return this.AlreadyCreated(release, existing, projectLink, releaseVersion);
         }
 
         var target = new ReleaseTarget(release, octoProject, projectLink, deployChannel, template, releaseVersion);
         Log.Debug("Creating octopus release for project '{projectName}' ({channel}) [{version}]", release.ProjectName, channel, releaseVersion);
         return await this.TryCreateReleaseAsync(target, releaseNotesBody, requestedDeploymentEnvironment).ConfigureAwait(false);
+    }
+
+    private OctopusReleaseSummary AlreadyCreated(OctopusProjectArtifacts release, ReleaseResource existing, string? projectLink, string version)
+    {
+        var releaseLink = existing.Links.TryGetValue("Web", out var webLink)
+            ? $"{this._settingsProvider.Settings.OctopusUrl}{webLink.AsString()}"
+            : null;
+
+        return new OctopusReleaseSummary
+        {
+            ProjectName = release.ProjectName,
+            Space = release.Space,
+            ProjectLink = projectLink,
+            Version = version,
+            ReleaseLink = releaseLink,
+            Artifacts = existing.SelectedPackages.Select(p => new OctopusReleaseArtifact
+            {
+                Name = p.ActionName,
+                Version = p.Version,
+                ReferenceName = p.PackageReferenceName,
+                Emoji = "📦",
+            }).ToArray(),
+        };
     }
 
     private static OctopusReleaseSummary Skipped(OctopusProjectArtifacts release, string reason, string? projectLink = null, string? version = null) =>
@@ -401,6 +425,22 @@ internal sealed class OctopusService : IOctopusService
         }
     }
 
+    // every deployment artifact in the build, changed or not, by package id: an unchanged item is at the version it was last released at
+    private Dictionary<string, (Version Version, string Emoji)> CurrentArtifactVersions()
+    {
+        var isReleaseBuild = this._buildContext.IsBuildType(BuildType.Release);
+        var current = new Dictionary<string, (Version Version, string Emoji)>(StringComparer.Ordinal);
+        foreach (var item in this._buildContext.BuildItems.WithAction<IDeploymentArtifact>())
+        {
+            foreach (var artifact in item.Actions)
+            {
+                current[artifact.NativeFullName] = (SelectVersion(isReleaseBuild, item.Version.VersionAtBuildTime), artifact.Emoji);
+            }
+        }
+
+        return current;
+    }
+
     private async Task<(ReleaseResource Release, IReadOnlyDictionary<(string ActionName, string PackageReferenceName), string> EmojiByReferenceName)> CreateReleaseResourceAsync(ReleaseTarget target, string releaseNotesBody)
     {
         // Octopus's own SelectedPackages response (used below to build the artifact list)
@@ -410,15 +450,22 @@ internal sealed class OctopusService : IOctopusService
         // sides of the join available. PackageReferenceName is only unique *within* a step
         // (often the same default value, e.g. "package", across every step that deploys a
         // single package) so it's keyed by (ActionName, PackageReferenceName) together.
+        var changed = target.Release.Artifacts.ToDictionary(a => a.Artifact.NativeFullName, a => (Version: a.Version, a.Artifact.Emoji), StringComparer.Ordinal);
+
+        // A package the deployment process uses that this build did not change still has to be given a version, or Octopus refuses the release: it is
+        // released at the version it has now.
+        var unchanged = this.CurrentArtifactVersions();
         var selectedPackages = target.Template
             .Packages
-            .Join(target.Release.Artifacts, p => p.PackageId, a => a.Artifact.NativeFullName, (p, a) => new
+            .Select(p => (Package: p, Found: changed.TryGetValue(p.PackageId, out var c) ? c : unchanged.GetValueOrDefault(p.PackageId)))
+            .Where(p => p.Found != default)
+            .Select(p => new
             {
-                p.ActionName,
-                p.PackageReferenceName,
-                Version = a.Version.ToString(),
-                a.Artifact.Emoji,
-            }, StringComparer.Ordinal)
+                p.Package.ActionName,
+                p.Package.PackageReferenceName,
+                Version = p.Found.Version.ToString(),
+                p.Found.Emoji,
+            })
             .ToList();
 
         var emojiByReferenceName = selectedPackages.ToDictionary(p => (p.ActionName, p.PackageReferenceName), p => p.Emoji);
