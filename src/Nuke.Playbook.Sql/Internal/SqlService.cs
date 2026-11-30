@@ -6,6 +6,7 @@ using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Networks;
 using Microsoft.Extensions.Logging.Abstractions;
 using Nuke.Common.Utilities;
+using Nuke.Playbook.Component;
 using Nuke.Playbook.Context;
 using Nuke.Playbook.Docker;
 using Nuke.Playbook.Docker.Actions;
@@ -29,6 +30,8 @@ internal sealed class SqlService : ISqlService
     private readonly ILocalBaseImageResolver _localBaseImageResolver;
     private readonly Lazy<INetwork> _network;
     private readonly Dictionary<Dialect, ISqlTestServer> _servers = new();
+    private readonly List<DatabaseVerificationSummary> _summaries = [];
+    private readonly Dictionary<Dialect, List<SqlDatabaseConnection>> _connections = [];
 
     public SqlService(IBuildContextMutator buildContext, ISqlEngineRegistry engineRegistry, ILocalBaseImageResolver localBaseImageResolver, IFileSystem fileSystem)
     {
@@ -43,41 +46,87 @@ internal sealed class SqlService : ISqlService
             .Build());
     }
 
-    [SuppressMessage("Globalization", "CA1308", Justification = "The dialect name becomes a lower-case directory name")]
-    public async Task RunDeploymentVerificationAsync()
-    {
-        var summaries = new List<DatabaseVerificationSummary>();
+    public async Task RunDeploymentVerificationAsync() =>
+        await this.VerifyAsync(DatabasesWithImages(this._buildContext.BuildItems.OnlyChanged())).ConfigureAwait(false);
 
-        var databases = this._buildContext.BuildItems
-            .OnlyChanged()
+    // A database is verified when it has changed. One that has not is still brought up when something else needs it running: an EF context that has to be
+    // regenerated is scaffolded from its database, whether or not the database changed. What is in the repository is then what is in production, so the
+    // production image is all it needs; a database that has changed is verified in full, as it would have been by the verification target.
+    public async Task EnsureDatabasesAsync(IReadOnlyCollection<string> names)
+    {
+        ArgumentNullException.ThrowIfNull(names);
+
+        var needed = DatabasesWithImages(this._buildContext.BuildItems)
+            .Where(d => names.Contains(d.Image.Name, StringComparer.Ordinal) && !this._databaseInstances.ContainsKey(d.Image.Name))
+            .ToArray();
+        var changed = DatabasesWithImages(this._buildContext.BuildItems.OnlyChanged()).Select(d => d.Image.Name).ToHashSet(StringComparer.Ordinal);
+
+        var toVerify = needed.Where(d => changed.Contains(d.Image.Name)).ToArray();
+        if (toVerify.Length > 0)
+        {
+            await this.VerifyAsync(toVerify).ConfigureAwait(false);
+        }
+
+        foreach (var unchanged in needed.Where(d => !changed.Contains(d.Image.Name)))
+        {
+            await this.StartFromProductionImageAsync(unchanged).ConfigureAwait(false);
+        }
+    }
+
+    private async Task StartFromProductionImageAsync(GrateDatabaseWithImage database)
+    {
+        Log.Information("{database} has not changed: starting it from its production image", database.Image.Name);
+        await this.EnsureServerAsync(database.Database.Dialect).ConfigureAwait(false);
+        var db = this.CreateDatabaseImage(database);
+        await db.StartFromProductionImageAsync().ConfigureAwait(false);
+
+        using var connection = db.GetConnection();
+        this.RecordConnections(database.Database.Dialect, [new SqlDatabaseConnection(database.Image.Name, connection.ConnectionString)]);
+    }
+
+    // the file lists every database of the dialect that has been started, not just those of one call
+    [SuppressMessage("Globalization", "CA1308", Justification = "The dialect name becomes a lower-case directory name")]
+    private void RecordConnections(Dialect dialect, IEnumerable<SqlDatabaseConnection> started)
+    {
+        var known = this._connections.GetValueOrDefault(dialect) ?? [];
+        known.AddRange(started);
+        this._connections[dialect] = known;
+        var path = this._buildContext.TempDir / dialect.ToString().ToLower(CultureInfo.InvariantCulture) / "known-sql-instances.json";
+        path.WriteJson(known);
+    }
+
+    private static IEnumerable<GrateDatabaseWithImage> DatabasesWithImages(IBuildItemsCollection items) =>
+        items
             .ContainsAction<GrateDatabaseVerification>()
             .SelectMany(v => v.ExtractActions<GrateDatabaseVerification>().Select(d => new { Item = v, Database = d }))
-            .SelectMany(v => v.Item.ExtractActions<DockerImage>(), (i, image) => new GrateDatabaseWithImage { Version = i.Item.Version.VersionAtBuildTime, Database = i.Database, Image = image })
-            .GroupBy(d => d.Database.Dialect)
-            .ToArray();
+            .SelectMany(v => v.Item.ExtractActions<DockerImage>(), (i, image) => new GrateDatabaseWithImage { Version = i.Item.Version.VersionAtBuildTime, Database = i.Database, Image = image });
+
+    private async Task VerifyAsync(IEnumerable<GrateDatabaseWithImage> toVerify)
+    {
+        var databases = toVerify.GroupBy(d => d.Database.Dialect).ToArray();
 
         var stopwatch = new Stopwatch();
         // loop over the databases we have in the build
         foreach (var dialectDatabases in databases)
         {
             var results = new List<SqlDatabaseConnection>();
-            summaries.AddRange(await this.VerifyDialectAsync(dialectDatabases.Key, dialectDatabases, stopwatch, results).ConfigureAwait(false));
+            this._summaries.AddRange(await this.VerifyDialectAsync(dialectDatabases.Key, dialectDatabases, stopwatch, results).ConfigureAwait(false));
 
-            var sqlConnectionsPath = this._buildContext.TempDir / dialectDatabases.Key.ToString().ToLower(CultureInfo.InvariantCulture) / "known-sql-instances.json";
-            sqlConnectionsPath.WriteJson(results);
+            this.RecordConnections(dialectDatabases.Key, results);
         }
 
         // gather whatever verification summaries got written (pass, schema validation
         // failure or migration failure all write one - see DatabaseVerification.WriteSummary)
         // regardless of whether the loop above completed cleanly or threw partway through
-        this._buildContext.SetDatabaseVerificationSummaries(summaries);
+        this._buildContext.SetDatabaseVerificationSummaries(this._summaries);
 
-        if (summaries.Any(s => s.Outcome != DatabaseVerificationOutcome.Passed))
+        if (this._summaries.Any(s => s.Outcome != DatabaseVerificationOutcome.Passed))
         {
-            LogFailures(summaries);
+            LogFailures(this._summaries);
             throw new VerificationFailedException("One or more databases failed schema testing");
         }
     }
+
 
     public bool TryGetDatabaseByName(string name, [NotNullWhen(true)] out IVerifiedDatabase? database)
     {

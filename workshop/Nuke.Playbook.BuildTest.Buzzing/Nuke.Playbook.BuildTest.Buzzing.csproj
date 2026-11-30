@@ -7,6 +7,12 @@
     <NoWarn>$(NoWarn);CA1515</NoWarn>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>buzzing</ToolCommandName>
-  <Version>0.1.0</Version><AssemblyVersion>0.1.0</AssemblyVersion><FileVersion>0.1.0.9999</FileVersion><InformationalVersion>0.1.0-local.9999.ac411bda3aba0b403f633dcfdcd13509d354e43b</InformationalVersion><PackageId>Nuke.Playbook.BuildTest.Buzzing</PackageId><PackageVersion>0.1.0-local.9999</PackageVersion></PropertyGroup>
+    <Version>0.0.0</Version>
+    <AssemblyVersion>0.0.0</AssemblyVersion>
+    <FileVersion>0.0.0.0</FileVersion>
+    <InformationalVersion>0.0.0</InformationalVersion>
+    <PackageId>Nuke.Playbook.BuildTest.Buzzing</PackageId>
+    <PackageVersion>0.0.0</PackageVersion>
+  </PropertyGroup>
   <Import Project="..\..\.paket\Paket.Restore.targets" />
 </Project>

@@ -37,6 +37,9 @@ internal sealed class EntityFrameworkService : IEntityFrameworkService
             .ToArray();
         var errors = new List<string>();
 
+        // a context is scaffolded from its database, which is only running if it changed: start the ones that did not
+        await this._sqlService.EnsureDatabasesAsync(contexts.Select(c => c.DatabaseName).Distinct(StringComparer.Ordinal).ToArray()).ConfigureAwait(false);
+
         foreach (var contextGeneration in contexts)
         {
             var error = await this.TryScaffoldAsync(contextGeneration).ConfigureAwait(false);
