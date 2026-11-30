@@ -776,6 +776,10 @@ internal sealed class CoreService : ICoreService
             case GitHubCiHost { IsPullRequest: true, PullRequestNumber: { } pullRequestNumber } githubActions:
                 {
                     var prReferencedIssues = await this._githubClient.GetPrReferencedIssuesAsync(githubActions.Repository, pullRequestNumber, githubActions.Token).ConfigureAwait(false);
+
+                    // the pull request is an issue to GitHub, so its own body is read for a "## Release Notes" section like any referenced issue: a change that has no ticket
+                    // can say what it did in its description. (Once merged, the squashed commit names the pull request, so the notes carry on into the release.)
+                    prReferencedIssues = new HashSet<string>(prReferencedIssues, StringComparer.Ordinal) { pullRequestNumber.ToString(CultureInfo.InvariantCulture) };
                     changeSummary = new ChangeSummary
                     {
                         ChangedBuildFiles = changeSummary.ChangedBuildFiles,

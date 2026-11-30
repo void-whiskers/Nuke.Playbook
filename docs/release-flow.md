@@ -47,6 +47,9 @@ which branch you cut.
 Reference issues in commit messages or pull request titles and descriptions as `#123`. For each referenced issue that exists in the repository, a section headed `Release Notes` (a Markdown heading of one to four `#`, for example `## Release Notes`) in the issue body
 becomes that issue's entry in the release notes. Issues without the section are left out. The notes are posted on pull requests, written into the tag and used for the GitHub Release.
 
+A pull request is read the same way: a `Release Notes` section in its own description becomes an entry too, so a change with no issue can say what it did in the pull request. Once the pull request is merged, the
+commit it leaves names it (`(#123)`), so its notes carry on into the release.
+
 ## Open pull requests when a release is cut
 
 When a release ships, or a major release branch is cut, the release branch that pull requests were based on is deleted. Every pull request still open against it is retargeted onto the new release branch, and

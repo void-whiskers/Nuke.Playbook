@@ -57,7 +57,7 @@ public class ReleaseNotesEndToEndTests
         var result = this.Run(scenario);
 
         result.ExitCode.Should().Be(0, result.Log);
-        scenario.Fixture.Github.ReleaseNoteRequests.Should().ContainSingle().Which.Should().BeEquivalentTo(["12", "13"]);
+        scenario.Fixture.Github.ReleaseNoteRequests.Should().ContainSingle().Which.Should().BeEquivalentTo(["12", "13", "5"], "the pull request itself is looked up too");
         // the comment is first posted when the build starts and updated as it finishes: the last one is the one left on the pull request
         var (pullRequest, comment) = scenario.Fixture.Github.UpsertCommentCalls.Last();
         pullRequest.Should().Be(5);
@@ -67,8 +67,21 @@ public class ReleaseNotesEndToEndTests
             .And.NotContain("Nothing to do with this change.");
     }
 
+
     [Fact]
-    public void ABuildThatNamesNoIssues_AsksForNoNotes()
+    public void ThePullRequestsOwnReleaseNotes_AreInItsComment_WhenNoIssueIsNamedAtAll()
+    {
+        using var scenario = Scenario();
+        scenario.Fixture.Github.ReleaseNotes = [Note("5", "Resizing a widget keeps its aspect ratio.")];
+        scenario.PullRequestBuild("feat/widget", "release-1.1.0", number: 5);
+
+        var result = this.Run(scenario);
+
+        result.ExitCode.Should().Be(0, result.Log);
+        scenario.Fixture.Github.UpsertCommentCalls.Last().Body.Should().Contain("Resizing a widget keeps its aspect ratio.").And.Contain("Issue 5");
+    }
+    [Fact]
+    public void ABuildThatNamesNoIssues_AsksOnlyForTheNotesOfThePullRequestItself()
     {
         using var scenario = Scenario();
         scenario.PullRequestBuild("feat/widget", "release-1.1.0", number: 5);
@@ -76,7 +89,7 @@ public class ReleaseNotesEndToEndTests
         var result = this.Run(scenario);
 
         result.ExitCode.Should().Be(0, result.Log);
-        scenario.Fixture.Github.ReleaseNoteRequests.Should().BeEmpty("with no issue named there is nothing to look up");
+        scenario.Fixture.Github.ReleaseNoteRequests.Should().ContainSingle().Which.Should().BeEquivalentTo(["5"], "with no issue named only the pull request is looked up");
         scenario.Fixture.Github.UpsertCommentCalls.Last().Body.Should().NotContain("Widgets can now be resized.");
     }
 
@@ -91,7 +104,7 @@ public class ReleaseNotesEndToEndTests
         var result = this.Run(scenario);
 
         result.ExitCode.Should().Be(0, result.Log);
-        scenario.Fixture.Github.ReleaseNoteRequests.Should().ContainSingle().Which.Should().BeEquivalentTo(["12"]);
+        scenario.Fixture.Github.ReleaseNoteRequests.Should().ContainSingle().Which.Should().BeEquivalentTo(["12", "5"]);
         scenario.Fixture.Github.UpsertCommentCalls.Last().Body.Split("Widgets can now be resized.").Should().HaveCount(2, "the note appears once");
     }
 
