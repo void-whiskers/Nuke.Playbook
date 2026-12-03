@@ -18,7 +18,7 @@ public static class SbomDocument
 
         var document = JsonNode.Parse(json) ?? throw new BuildConfigurationException("The software bill of materials is empty");
         Visit(document, promotionsByPackageId);
-        return document.ToJsonString(Indented);
+        return document.ToJsonString(_indented);
     }
 
     /// <summary>
@@ -43,10 +43,10 @@ public static class SbomDocument
             metadata["tools"] = legacy;
         }
 
-        return document.ToJsonString(Indented);
+        return document.ToJsonString(_indented);
     }
 
-    private static readonly System.Text.Json.JsonSerializerOptions Indented = new()
+    private static readonly System.Text.Json.JsonSerializerOptions _indented = new()
     {
         WriteIndented = true,
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
