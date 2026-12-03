@@ -36,6 +36,12 @@ public interface IGithubClient
     /// </summary>
     Task EnsureDraftReleaseAsync(string fullRepo, string tagName, string title, string body, string gitHubToken);
 
+    /// <summary>
+    /// Makes sure the content is an asset of the release of a tag, under that name: nothing happens when an asset of that name and size is there, one of the
+    /// same name and another size is replaced. For a release that is still a draft, as a published one cannot always be changed.
+    /// </summary>
+    Task EnsureReleaseAssetAsync(string fullRepo, string tagName, string assetName, Stream content, string gitHubToken);
+
     /// <summary>Publishes the draft release of a tag. Nothing happens when it is published already, and it fails when the tag has no release.</summary>
     Task PublishReleaseAsync(string fullRepo, string tagName, string gitHubToken);
 

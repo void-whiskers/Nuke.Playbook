@@ -83,7 +83,15 @@ public interface IDotNet : ILint, ITest, IPaket, IDocker, IPlaybookPlugin<IDotNe
                 .OnlyWhenDotnetIntegrationTests()
                 .ExecutesFromDi<IDotNetService>(s => s.RunIntegrationTests(this.IsLocalBuild));
 
+
+    // in the stage between packaging and publishing, where every bill of materials is made, to be collected into the SBOM package
     [PublicAPI]
+    public Target DotNetSbom =>
+        _ =>
+            _.Extends(this.Sbom)
+                .OnlyWhenSbomsAreMade(this)
+                .OnlyWhenDotnetProjectsHaveASbom(this)
+                .ExecutesFromDi<IDotNetService>(s => s.GenerateSbom(everything: this.LocalSbom && !this.IsServerBuild));
     public Target DotNetNugetPack =>
         _ =>
             _.Extends(this.Package)

@@ -50,6 +50,34 @@ pull requests named by the commits merged since the last release (a squash merge
 until the release is made. The candidate records every component in the `X.Y.Z-components` tag, so the versioning pull request and the release carry them all. Components marked as unversioned stay unversioned.
 The label has to exist in the repository, and the build reads it by name without regard to case.
 
+## Software bills of materials
+
+Call `.WithSbom("Your.Product.sbom")` on the build definition (it is off unless you do) and a release candidate makes a CycloneDX software bill of materials for each package, application and image, and
+packs them all into one NuGet package with that name. The package is versioned with the build (`1.2.0-rc.4` for the candidate). Only release candidate builds and promotion deal with them: branch and pull
+request builds do not. A bill that cannot be made fails the build.
+
+- **Packages and applications** (anything made from a .NET project: NuGet libraries, dotnet tools, Paket and deployment packages, and executables shipped as an image): the bill is made from the project's
+  restored dependencies, with the `CycloneDX` tool from your repository's tool manifest. It is made for the ones this release changed, and goes in the package under `sbom/dotnet/`.
+- **Images** (every image in the repository, whether or not the release changed it): the image is saved with `docker save` and scanned by the official Syft image, pinned to a version and digest in Playbook.
+  The scanner is only given the folder holding the saved image, never the docker socket. Only packages are listed, not every file they own (the files were most of a scan: about 95% of the entries).
+  An image the build did not change is pulled at the version it was released at first. These go in the package under
+  `sbom/docker/`.
+- **Where the package goes.** With the Octopus plugin it is a deployment package like any other: pushed (with build information) only to the built-in feed of each space where a project of the repository lists
+  it in its deployment process, selected by the release of every project that lists it, and promoted in those spaces with the release. If no process lists it, nobody uses it: it is not pushed, a warning says
+  so, and with no candidate to promote no bills of materials are attached to the release. It does not go to the NuGet feed. Without the Octopus plugin it goes to a feed of its own, `SbomFeed` and
+  `SbomToken` (`NUKE_SBOMFEED`, `NUKE_SBOMTOKEN`), which are required in CI when `WithSbom` is used and there is no Octopus plugin.
+- **Promotion** downloads the candidate's package, changes the versions inside every bill to the versions the release gives, pushes it as the release version (`1.2.0`), and attaches the files to the GitHub
+  Release, loose, as `<name>.dotnet.cdx.json` and `<name>.docker.cdx.json`. Nothing is made again at promotion, and the other packages carry no bills of materials: this package is where they all are, for
+  whatever deploys them.
+
+A local build only makes them with `--localSbom`, and then on whatever branch you are on, so they can be tried out. Without `--localNugetPush` (or `--localOctopus`) the package is packed but not pushed, so you
+can look at the files and the package under `.build_temp`.
+
+They are written as CycloneDX 1.6, not the newest version the tools default to, because many parsers and platforms stop at 1.6. The tools are written as the list of vendor, name and version that every version of the format accepts, and the files are indented, because several viewers read nothing else.
+
+The files are written under `.build_temp/sbom` while the build runs. They are attached while the release is still a draft, as a published release can be immutable, and an attachment that is there already
+with the same size is left alone, so a release that failed part of the way can be run again.
+
 ## Release notes
 
 Reference issues in commit messages or pull request titles and descriptions as `#123`. For each referenced issue that exists in the repository, a section headed `Release Notes` (a Markdown heading of one to four `#`, for example `## Release Notes`) in the issue body

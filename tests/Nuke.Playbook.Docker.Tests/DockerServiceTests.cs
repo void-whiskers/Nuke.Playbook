@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO.Abstractions.TestingHelpers;
 using System.Linq;
 using AwesomeAssertions;
 using Nuke.Common.IO;
@@ -23,7 +24,9 @@ public class DockerServiceTests
     private readonly FakeBuildContext _context = new();
     private readonly FakeSettings _settings = new();
 
-    private DockerService Service() => new(this._context, this._cli, this._settings, new LocalBaseImageResolver(this._context));
+    private readonly MockFileSystem _fileSystem = new();
+
+    private DockerService Service() => new(this._context, this._cli, this._settings, new LocalBaseImageResolver(this._context), this._fileSystem);
 
     private static DockerArtifactName Name(string name) => new(name, $"{name}", $"registry/org/{name}", "org");
 
@@ -51,6 +54,40 @@ public class DockerServiceTests
     private static string[] Names<T>(IReadOnlyCollection<VersionedBuildItem<T>> images)
         where T : DockerImage =>
         images.Select(i => i.Name).ToArray();
+
+
+    [Fact]
+    public void GenerateSboms_ForAnImageThisBuildChanged_SavesTheLocalImageAndScansIt_WithoutPullingIt()
+    {
+        this.Items(App("web"));
+
+        this.Service().GenerateSboms();
+
+        this._cli.Calls.Should().Equal("save registry/org/web:1.1.0-rc.1", "sbom registry/org/web 1.1.0-rc.1 -> web.docker.cdx.json");
+    }
+
+    [Fact]
+    public void GenerateSboms_ForAnImageThisBuildDidNotChange_PullsItAtTheVersionItWasReleasedAt_AndScansThat()
+    {
+        this.Items(App("web", changed: false), Base("runtime"));
+
+        this.Service().GenerateSboms();
+
+        this._cli.Calls.Should().Equal(
+            "pull registry/org/web:1.0.0", "save registry/org/web:1.0.0", "sbom registry/org/web 1.0.0 -> web.docker.cdx.json",
+            "save registry/org/runtime:1.1.0-rc.1", "sbom registry/org/runtime 1.1.0-rc.1 -> runtime.docker.cdx.json");
+    }
+
+
+    [Fact]
+    public void GenerateSboms_LeavesNoSavedImageBehind()
+    {
+        this.Items(App("web"));
+
+        this.Service().GenerateSboms();
+
+        this._fileSystem.AllFiles.Should().NotContain(file => file.EndsWith(".tar", StringComparison.Ordinal));
+    }
 
     [Fact]
     public void Login_LogsInToTheRegistryHost()
@@ -258,5 +295,9 @@ public class DockerServiceTests
         public void Tag(string sourceImage, string targetImage) => this.Calls.Add($"tag {sourceImage} {targetImage}");
 
         public void Push(string image) => this.Calls.Add($"push {image}");
+
+        public void Save(string image, AbsolutePath archive) => this.Calls.Add($"save {image}");
+
+        public void GenerateSbom(AbsolutePath archive, AbsolutePath outputFile, string name, string version) => this.Calls.Add($"sbom {name} {version} -> {outputFile.Name}");
     }
 }

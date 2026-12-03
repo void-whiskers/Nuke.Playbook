@@ -1,3 +1,4 @@
+using Nuke.Common.IO;
 using Nuke.Playbook.Component;
 using Nuke.Playbook.Docker.Actions;
 
@@ -32,6 +33,18 @@ public interface IDockerCli
     void Retag(string sourceImage, IReadOnlyCollection<string> targetImages);
 
     void Pull(string image);
+
+    /// <summary>Writes the image from the local docker to an archive file (`docker save`).</summary>
+    void Save(string image, AbsolutePath archive);
+
+    /// <summary>
+    /// Writes the CycloneDX software bill of materials of a saved image to <paramref name="outputFile"/>, naming and versioning the image in it. Made by the
+    /// official Syft image, pinned by digest, run with the files' folder mounted: the docker daemon is never exposed to it.
+    /// Only packages are listed, not every file they own (those are most of what a scan finds, and none of what a consumer of the bill reads); the application in
+    /// an application image is listed with the rest, so the bill of the image is complete on its own.
+    /// The document is CycloneDX 1.6.
+    /// </summary>
+    void GenerateSbom(AbsolutePath archive, AbsolutePath outputFile, string name, string version);
     void Tag(string sourceImage, string targetImage);
     void Push(string image);
 }

@@ -20,6 +20,8 @@ Add a reference to the `Nuke.Playbook` package, and the packages of the plugins 
 Use a `PackageReference` on the build project itself (not Paket), even if the rest of your repository uses Paket. The `Nuke.Playbook.Generators` source generator
 (see below) comes in with `Nuke.Playbook`, so it needs no reference of its own.
 
+If you ask for software bills of materials (see [Software bills of materials](release-flow.md#software-bills-of-materials)), also add the `CycloneDX` tool to the tool manifest the same way (`dotnet tool install CycloneDX`). The images' bills are made by the official Syft image, run with docker, so there is nothing to install for those.
+
 If you use the Entity Framework plugin to scaffold contexts, also add the `dotnet-ef` tool to your repository's tool manifest (`.config/dotnet-tools.json`), at the version you want to scaffold with, and restore it with `dotnet tool restore` (the `build.sh` and `build.ps1` scripts already do this before every build):
 
 ```json
@@ -49,6 +51,7 @@ partial class MyBuild : Playbook, IDotNet, IDocker, IPaket, ISqlServer, IOctopus
     public static int Main() => Build
         .For("My Product")      // shown in the console banner
         .WithArt<MyArt>()       // optional: your own ASCII art, derive from ArtGallery (see Plugins)
+        .WithSbom("My.Product.sbom") // optional: a CycloneDX software bill of materials for everything a release makes, in a package of this name
         .Run<MyBuild>();
 }
 ```

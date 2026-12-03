@@ -8,4 +8,5 @@ public abstract class BuildArtifact : BuildAction, IBuildArtifact
     public abstract string NativeName { get; }
     public abstract string NativeFullName { get; }
     public abstract string FullyQualifiedName { get; }
+    public virtual bool HasProjectSbom => false;
 }

@@ -8,12 +8,13 @@ using Nuke.Playbook.Octopus.Cli;
 using Nuke.Playbook.Octopus.Cli.Internal;
 using Nuke.Playbook.Octopus.Internal;
 using Nuke.Playbook.Paket;
+using Nuke.Playbook.Sbom;
 using Serilog;
 using SimpleInjector;
 
 namespace Nuke.Playbook.Octopus;
 
-public interface IOctopusDeployment : IDeploy, IPaket, IPlaybookPlugin<IOctopusDeployment>
+public interface IOctopusDeployment : IDeploy, IPaket, ISbomDestination, IPlaybookPlugin<IOctopusDeployment>
 {
     [Parameter("Octopus service account token. Only required in CI or with --localOctopus. [env:NUKE_OCTOPUSTOKEN]"), Secret]
     internal string? OctopusToken => this.TryGetValue(() => this.OctopusToken);
@@ -60,6 +61,38 @@ public interface IOctopusDeployment : IDeploy, IPaket, IPlaybookPlugin<IOctopusD
                     var link = environment.Ci is GitHubCiHost github ? github.RunLink : string.Empty;
 
                     return s.PromoteAsync(link, environment.Repository);
+                });
+
+    // The software bills of materials are a deployment package: a release candidate pushes theirs to every space the repository releases to, before the releases
+    // are created so that a project whose process lists it is given a version.
+    public Target OctopusSbomPush =>
+        _ =>
+            _.Extends(this.Deploy)
+                .Before(this.OctopusCreateDeployments)
+                .OnlyWhenSbomsAreMade(this)
+                .OnlyWhenOctopusCanRun(this)
+                .ExecutesFromDi<IOctopusService>(s =>
+                {
+                    var environment = Container.GetInstance<IBuildEnvironment>();
+                    var link = environment.Ci is GitHubCiHost github ? github.RunLink : string.Empty;
+
+                    return s.PushSbomPackageAsync(link, environment.Repository);
+                });
+
+    public Target OctopusSbomPromote =>
+        _ =>
+            _.Extends(this.Promotion)
+                .After(this.Setup)
+                .After(this.CoreBoot)
+                .Before(this.OctopusCreateDeployments)
+                .OnlyWhenSbomsAreAttached()
+                .OnlyWhenOctopusCanRun(this)
+                .ExecutesFromDi<IOctopusService>(s =>
+                {
+                    var environment = Container.GetInstance<IBuildEnvironment>();
+                    var link = environment.Ci is GitHubCiHost github ? github.RunLink : string.Empty;
+
+                    return s.PromoteSbomPackageAsync(link, environment.Repository);
                 });
 
     public Target OctopusRefreshDeployments =>

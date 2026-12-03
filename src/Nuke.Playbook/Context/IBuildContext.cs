@@ -21,6 +21,12 @@ public interface IBuildContext
     AbsolutePath TempDir { get; }
     string Title { get; }
     bool StaticVersioning { get; }
+
+    /// <summary>The name of the package the software bills of materials are collected into, when the build definition asked for them (IBuild.WithSbom), otherwise null.</summary>
+    string? SbomPackageId { get; }
+
+    /// <summary>Whether the build definition asked for software bills of materials.</summary>
+    bool IncludeSbom { get; }
     Tone Tone { get; }
 
     /// <summary>Meta files (build.toml) that parsed successfully, discovered at boot.</summary>
@@ -68,6 +74,12 @@ public interface IBuildContext
 
     /// <summary>Per-project Octopus release results, gathered by Octopus_CreateDeployments. Empty until that target has run (or if no releases were created).</summary>
     IReadOnlyCollection<OctopusReleaseSummary> OctopusReleaseSummaries { get; }
+
+    /// <summary>
+    /// The version the candidate gave the software bills of materials package (see <see cref="SbomPackageId"/>): recorded by the candidate build, and read back by
+    /// the versioning pull request and the release, which promote that package. Null when there is none.
+    /// </summary>
+    string? SbomPackageVersion { get; }
 
     bool IsBuildType(params BuildType[] buildTypes) => buildTypes.Contains(this.BuildType);
 

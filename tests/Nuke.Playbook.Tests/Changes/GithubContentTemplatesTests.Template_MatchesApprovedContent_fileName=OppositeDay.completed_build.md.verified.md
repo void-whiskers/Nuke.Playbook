@@ -14,5 +14,7 @@ Nobody tell it how well it did. Don't jinx it. Just... quietly merge this before
 
 {{OctopusReleases}}
 
+Squash this PR when you're ready. (Yes, really. Opposite Day makes an exception here.)
+
 ---
 <sub>*We remain deeply suspicious of this outcome.*</sub>

@@ -15,4 +15,5 @@ public class DeploymentPackage : BuildArtifact, IDeploymentArtifact
 
     public override string FriendlyType { get; } = "Octopus Deployment Package";
     public override string Emoji { get; } = "🐙";
+    public override bool HasProjectSbom => true;
 }

@@ -203,6 +203,33 @@ internal sealed class GithubClient : IGithubClient
         await client.Repository.Release.Edit(repoParts[0], repoParts[1], release.Id, new ReleaseUpdate { Draft = false }).ConfigureAwait(false);
     }
 
+    public async Task EnsureReleaseAssetAsync(string fullRepo, string tagName, string assetName, Stream content, string gitHubToken)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var repoParts = fullRepo.Split('/');
+        var client = this._clients.Create(gitHubToken);
+
+        var release = await FindReleaseAsync(client, repoParts, tagName).ConfigureAwait(false)
+            ?? throw new ReleaseWorkflowException($"There is no GitHub release for {tagName} to attach {assetName} to");
+
+        var assets = await client.Repository.Release.GetAllAssets(repoParts[0], repoParts[1], release.Id).ConfigureAwait(false);
+        var existing = assets.FirstOrDefault(a => string.Equals(a.Name, assetName, StringComparison.Ordinal));
+        if (existing != null)
+        {
+            if (existing.Size == content.Length)
+            {
+                Log.Information("{asset} is already on the release {tag}", assetName, tagName);
+                return;
+            }
+
+            Log.Information("{asset} on the release {tag} is not the same size as the one to attach, so it is replaced", assetName, tagName);
+            await client.Repository.Release.DeleteAsset(repoParts[0], repoParts[1], existing.Id).ConfigureAwait(false);
+        }
+
+        await client.Repository.Release.UploadAsset(release, new ReleaseAssetUpload(assetName, "application/json", content, null)).ConfigureAwait(false);
+    }
+
+
     // drafts are not returned by the get-by-tag call, so the list is searched (GetAll follows every page of it)
     private static async Task<Release?> FindReleaseAsync(IGitHubClient client, string[] repoParts, string tagName)
     {

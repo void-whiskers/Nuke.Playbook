@@ -6,6 +6,7 @@ using Nuke.Common.Tooling;
 using Nuke.Common.Tools.DotNet;
 using Nuke.Common.Utilities;
 using Nuke.Playbook.DotNet.Action;
+using Nuke.Playbook.Sbom;
 using Serilog;
 
 namespace Nuke.Playbook.DotNet.Cli.Internal;
@@ -193,6 +194,32 @@ internal sealed class DotNetCli : IDotNetCli
                 .CombineWith(projects, (s, l) => s.SetProject(l.ProjectFile))
         );
     }
+
+    public void GenerateSbom(AbsolutePath projectFile, AbsolutePath outputFile, string name, string version, bool application)
+    {
+        ArgumentNullException.ThrowIfNull(projectFile);
+        ArgumentNullException.ThrowIfNull(outputFile);
+
+        // the project is already restored by the build (--disable-package-restore): the tool reads what that restore wrote
+        var arguments = string.Join(' ',
+            "CycloneDX", Quoted(projectFile), "--output", Quoted(outputFile.Parent), "--filename", Quoted(outputFile.Name),
+            "--output-format Json --disable-package-restore --set-nuget-purl --spec-version", SbomFiles.SpecVersion,
+            "--set-name", Quoted(name), "--set-version", Quoted(version), "--set-type", application ? "Application" : "Library");
+
+        try
+        {
+            DotNetTasks.DotNet($"{arguments:r}", logInvocation: true, logOutput: true);
+        }
+        catch (ProcessException exception)
+        {
+            throw new BuildConfigurationException(
+                $"Could not make the software bill of materials of {projectFile.Name}. The CycloneDX tool is run from the repository's tool manifest: add it with `dotnet tool install CycloneDX`. {exception.Message}", exception);
+        }
+
+        SbomFiles.Normalise(outputFile);
+    }
+
+    private static string Quoted(string value) => $"\"{value}\"";
 
     public void GenerateCoverageReport(AbsolutePath reportsGlob, AbsolutePath targetDirectory, string tag)
     {

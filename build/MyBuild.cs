@@ -48,5 +48,6 @@ partial class MyBuild : Playbook, IDotNet, IDocker, IPaket, ISqlServer, IPostgre
     public static int Main() => Build
         .For("Nuke - Playbook")
         .WithArt<MyArt>()
+        .WithSbom("Nuke.Playbook.sbom")
         .Run<MyBuild>();
 }

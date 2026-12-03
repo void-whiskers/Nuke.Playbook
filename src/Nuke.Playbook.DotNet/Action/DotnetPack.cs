@@ -12,4 +12,5 @@ public class DotnetPack : BuildArtifact, ILibraryArtifact
     public override string FullyQualifiedName => this.Name;
     public override string FriendlyType { get; } = "Nuget Package";
     public override string Emoji { get; } = "📦";
+    public override bool HasProjectSbom => true;
 }

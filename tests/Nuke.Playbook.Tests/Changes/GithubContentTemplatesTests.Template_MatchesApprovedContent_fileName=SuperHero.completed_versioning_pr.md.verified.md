@@ -12,5 +12,7 @@ Roll credits for real this time. This one's the finale.
 
 {{OctopusReleases}}
 
+Merge this PR (not a squash) when you're ready. The city is counting on you.
+
 ---
 <sub>*Every failed attempt earlier in the arc? Not even a footnote now. Only the ending gets remembered.*</sub>

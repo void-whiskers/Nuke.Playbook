@@ -14,5 +14,7 @@ Drinks are on the house tonight. Don't ask where the champagne came from.
 
 {{OctopusReleases}}
 
+Squash this PR when you're ready, old sport.
+
 ---
 <sub>*The band's striking up something triumphant. Try to look like you meant for this to happen.*</sub>

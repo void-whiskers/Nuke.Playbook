@@ -14,5 +14,7 @@ Somebody get this build a statue in the town square. It's earned it.
 
 {{OctopusReleases}}
 
+Squash this PR when you're ready. The city is counting on you.
+
 ---
 <sub>*Roll credits. Post-credits scene teases an even bigger build next time.*</sub>

@@ -271,6 +271,96 @@ public class OctopusEndToEndTests
         packages.Select(p => p.Name).Should().Equal("Lib.Deployment.1.1.0.nupkg");
     }
 
+
+    // the software bills of materials package is a deployment package: Octopus is where it goes, and a project that lists it in its process is given its version
+    private static PackageScenario SbomScenario()
+    {
+        var scenario = Scenario(octopus => octopus.WithProject("Default", "web", ("Lib.Deployment", "Deploy", "Lib.Deployment"), ("Demo.sbom", "Sbom", "Demo.sbom")));
+        scenario.Fixture.SbomPackageId = "Demo.sbom";
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+        return scenario;
+    }
+
+    [Fact]
+    public void AReleaseCandidate_PushesTheSbomPackageToTheSpaceLikeADeploymentPackage_AndNotToAFeedOfItsOwn_AndSelectsItInTheRelease()
+    {
+        using var scenario = SbomScenario();
+
+        var result = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("OctopusSbomPush", "OctopusCreateDeployments"));
+
+        result.ExitCode.Should().Be(0, result.Log);
+        var (packages, feed, token) = scenario.NugetPush.Pushes.Should().ContainSingle(p => p.Packages.Any(x => x.Name.StartsWith("Demo.sbom.", StringComparison.Ordinal))).Which;
+        feed.Should().Be("https://octopus.example/Spaces-Default/nuget/packages");
+        token.Should().Be("API-KEY");
+        packages.Single().Name.Should().MatchRegex(@"^Demo\.sbom\.1\.1\.0-rc\.\d+\.nupkg$");
+        var (_, release) = scenario.Octopus.CreatedReleases.Should().ContainSingle().Which;
+        release.SelectedPackages.Should().Contain(p => p.ActionName == "Sbom" && p.PackageReferenceName == "Demo.sbom" && p.Version.StartsWith("1.1.0-rc.", StringComparison.Ordinal));
+        scenario.Octopus.BuildInformation.Should().Contain(b => b.PackageId == "Demo.sbom");
+    }
+
+
+    // two libraries releasing to two spaces; only a project of the first lists the bills of materials in its process
+    private static PackageScenario TwoSpacesScenario(bool theFirstListsTheSbomPackage)
+    {
+        var scenario = Scenario(octopus => octopus
+            .WithProject("Default", "web", theFirstListsTheSbomPackage
+                ? [("Lib.Deployment", "Deploy", "Lib.Deployment"), ("Demo.sbom", "Sbom", "Demo.sbom")]
+                : [("Lib.Deployment", "Deploy", "Lib.Deployment")])
+            .WithProject("Other", "portal", ("Other.Deployment", "Deploy", "Other.Deployment")));
+        scenario.WithSecondLibrary("1.0.0", $"{PackageScenario.Package}/Class1.cs", $"{PackageScenario.OtherPackage}/Class1.cs");
+        scenario.Fixture.Edit("src/Other/build.toml", t => t.Replace("projects = ['web']", "projects = ['portal']\nspace = 'Other'", StringComparison.Ordinal));
+        scenario.Fixture.SbomPackageId = "Demo.sbom";
+        scenario.Fixture.Git.RemoteBranches = ["release-1.1.0"];
+        scenario.Fixture.Github.DefaultBranch = "release-1.1.0";
+        return scenario;
+    }
+
+    [Fact]
+    public void TheSbomPackage_IsPushedOnlyToTheSpacesWhoseDeploymentProcessListsIt()
+    {
+        using var scenario = TwoSpacesScenario(theFirstListsTheSbomPackage: true);
+
+        var result = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("OctopusSbomPush"));
+
+        result.ExitCode.Should().Be(0, result.Log);
+        scenario.NugetPush.Pushes.Where(p => p.Packages.Any(x => x.Name.StartsWith("Demo.sbom.", StringComparison.Ordinal))).Select(p => p.Feed)
+            .Should().Equal("https://octopus.example/Spaces-Default/nuget/packages");
+    }
+
+    [Fact]
+    public void WhenNoDeploymentProcessListsTheSbomPackage_ItIsNotPushedAnywhere_AndTheReleaseHasNoSbomsToAttach()
+    {
+        using var scenario = TwoSpacesScenario(theFirstListsTheSbomPackage: false);
+
+        var candidate = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("OctopusSbomPush"));
+
+        candidate.ExitCode.Should().Be(0, candidate.Log);
+        scenario.NugetPush.Pushes.Should().NotContain(p => p.Packages.Any(x => x.Name.StartsWith("Demo.sbom.", StringComparison.Ordinal)), "nobody uses it");
+        candidate.Log.Should().Contain("No Octopus deployment process lists Demo.sbom");
+
+        this.Run(scenario.PullRequestBuild("release-1.1.0", "main", number: 7).Expecting("CoreWorkflowTasks")).ExitCode.Should().Be(0);
+        var release = this.Run(scenario.PushBuild("main", runId: 103).Expecting("OctopusSbomPromote"), PlaybookTarget.Promote);
+
+        release.ExitCode.Should().Be(0, release.Log);
+        scenario.Fixture.Github.ReleaseAssets.Should().BeEmpty();
+    }
+    [Fact]
+    public void ThePromoteWorkflow_PromotesTheSbomPackageInTheSpace_AndAttachesItsFilesToTheRelease()
+    {
+        using var scenario = SbomScenario();
+        this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("OctopusSbomPush")).ExitCode.Should().Be(0);
+        this.Run(scenario.PullRequestBuild("release-1.1.0", "main", number: 7).Expecting("CoreWorkflowTasks")).ExitCode.Should().Be(0);
+        scenario.NugetPush.Pushes.Clear();
+
+        var result = this.Run(scenario.PushBuild("main", runId: 103).Expecting("OctopusPromote", "OctopusSbomPromote", "OctopusCreateDeployments"), PlaybookTarget.Promote);
+
+        result.ExitCode.Should().Be(0, result.Log);
+        scenario.OctopusPackages.Downloaded.Should().Contain(d => System.Text.RegularExpressions.Regex.IsMatch(d, @"^Default/Demo\.sbom\.1\.1\.0-rc\.\d+$", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1)));
+        scenario.NugetPush.Pushes.Should().Contain(p => p.Feed == "https://octopus.example/Spaces-Default/nuget/packages" && p.Packages.Any(x => x.Name == "Demo.sbom.1.1.0.nupkg"));
+        scenario.Fixture.Github.ReleaseAssets.Keys.Should().BeEquivalentTo([("1.1.0", "Lib.Deployment.dotnet.cdx.json"), ("1.1.0", "Lib.dotnet.cdx.json")], "the library and its deployment package each have one");
+        scenario.Fixture.Github.ReleaseAssets.Values.Should().NotContain(v => v.Contains("-rc.", StringComparison.Ordinal));
+    }
     [Fact]
     public void TheWholeReleaseCycle_CreatesTheReleaseInTheReleasesChannelThenInTheProductionChannel_AndNothingForTheVersioningPullRequest()
     {

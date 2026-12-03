@@ -33,6 +33,7 @@ public class IBaseServicesTests
             Gallery = ArtGallery.Default,
             Name = "Test build",
             StaticVersioning = false,
+            SbomPackageId = null,
             RootDirectory = TestRoot
         });
         IBase.CreateContainer();
@@ -95,7 +96,7 @@ public class IBaseServicesTests
         var fileSystem = new FileSystem();
         // mirrors IBase.Initialise(...) - PluginContext is built first, straight from init options,
         // before the IBase.Container is touched.
-        var pluginContext = new PluginContext(TestRoot, "test", staticVersioning: false, fileSystem);
+        var pluginContext = new PluginContext(TestRoot, "test", staticVersioning: false, sbomPackageId: null, fileSystem);
 
         // mirrors IBase.CoreBoot/CoreBootLogic.RunAsync - IBuildContext is only ever constructed and
         // registered here, never earlier. ICoreService needs IBuildContextMutator (only resolvable

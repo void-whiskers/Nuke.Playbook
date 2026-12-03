@@ -12,5 +12,7 @@ Let's get this signed off and close out the cycle properly.
 
 {{OctopusReleases}}
 
+Next step: merge this PR (not a squash) when you're ready. Please circle back with any blockers.
+
 ---
 <sub>*Adding this to the release retro as a clean example of the process working end to end.*</sub>

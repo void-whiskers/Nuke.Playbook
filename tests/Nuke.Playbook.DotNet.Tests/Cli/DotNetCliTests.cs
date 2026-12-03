@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using AwesomeAssertions;
+using Nuke.Common.IO;
 using Nuke.Common.Tooling;
 using Nuke.Playbook.DotNet.Action;
 using Nuke.Playbook.DotNet.Cli.Internal;
@@ -93,6 +94,29 @@ public class DotNetCliTests
         build.Should().Throw<ProcessException>("the build never restores, that is Restore's job");
     }
 
+
+    [Fact]
+    public void GenerateSbom_OfARestoredProject_WritesACycloneDxDocumentNamedAndVersionedAsAsked()
+    {
+        using var project = new DotNetProject();
+        this._cli.Restore(project.ProjectFile);
+        var output = (AbsolutePath)Path.Combine(project.Output.Parent, "sbom", "Lib.cdx.json");
+
+        this._cli.GenerateSbom(project.ProjectFile, output, "Lib", "1.2.3-rc.1", application: false);
+
+        using var document = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(output));
+        document.RootElement.GetProperty("bomFormat").GetString().Should().Be("CycloneDX");
+        document.RootElement.GetProperty("specVersion").GetString().Should().Be("1.6", "parsers that stop at 1.6 reject the newest the tool writes by default");
+        var component = document.RootElement.GetProperty("metadata").GetProperty("component");
+        component.GetProperty("name").GetString().Should().Be("Lib");
+        component.GetProperty("version").GetString().Should().Be("1.2.3-rc.1");
+        component.GetProperty("type").GetString().Should().Be("library");
+
+        // the tools are the list every version of the format has: the viewers in common use read nothing else
+        var tools = document.RootElement.GetProperty("metadata").GetProperty("tools");
+        tools.ValueKind.Should().Be(System.Text.Json.JsonValueKind.Array);
+        tools[0].GetProperty("name").GetString().Should().Contain("CycloneDX");
+    }
     [Fact]
     public void Pack_WritesThePackageAtTheProjectsVersionToTheOutputDirectory()
     {

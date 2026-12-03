@@ -10,5 +10,7 @@ Merge this and the deputy's sworn in proper. Whatever it took to get here, town 
 
 {{OctopusReleases}}
 
+Merge this PR (not a squash) when yer ready, partner.
+
 ---
 <sub>*Ain't a new horse in sight. Just a signature and a badge.*</sub>

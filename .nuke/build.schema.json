@@ -37,6 +37,7 @@
         "DockerLogin",
         "DockerPromote",
         "DockerPublishImages",
+        "DockerSbom",
         "DotNetApplyVersioning",
         "DotNetCompile",
         "DotNetCreateSolutions",
@@ -47,15 +48,20 @@
         "DotNetPromote",
         "DotNetPublish",
         "DotNetRestore",
+        "DotNetSbom",
         "DotNetUnitTest",
         "EntityFrameworkScaffold",
         "FullBuild",
         "Init",
         "Lint",
+        "NugetSbomPromote",
+        "NugetSbomPublish",
         "OctopusCreateDeployments",
         "OctopusDeploymentPackagesPush",
         "OctopusPromote",
         "OctopusRefreshDeployments",
+        "OctopusSbomPromote",
+        "OctopusSbomPush",
         "Package",
         "PaketNugetPush",
         "PaketPack",
@@ -72,6 +78,7 @@
         "QuickTest",
         "ReleaseHotFix",
         "ReleaseMajor",
+        "Sbom",
         "Setup",
         "SqlDeploymentVerification",
         "TearDown",
@@ -201,6 +208,10 @@
           "type": "boolean",
           "description": "[Local Only] Enable octopus locally"
         },
+        "localSbom": {
+          "type": "boolean",
+          "description": "[Local only] Make software bills of materials on local builds, of any branch? Only for builds that ask for them (WithSbom) (default: false)"
+        },
         "NoVerify": {
           "type": "boolean",
           "description": "[Local only] Skip Sql Deployment verification on local builds? (default: false)"
@@ -226,6 +237,15 @@
         "RepoToken": {
           "type": "string",
           "description": "Repository Admin Token for swapping base branches around. Required in CI [env:NUKE_REPOTOKEN]"
+        },
+        "SbomFeed": {
+          "type": "string",
+          "description": "Feed url the software bills of materials package is pushed to. Only required in CI or with --localNugetPush, when software bills of materials are on and there is no Octopus plugin to put them in [env:NUKE_SBOMFEED]"
+        },
+        "SbomToken": {
+          "type": "string",
+          "description": "Token for the feed the software bills of materials package is pushed to. Required with the Sbom Feed [env:NUKE_SBOMTOKEN]",
+          "default": "Secrets must be entered via 'nuke :secrets [profile]'"
         },
         "SqlMsSqlImage": {
           "type": "string",

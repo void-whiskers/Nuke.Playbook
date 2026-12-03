@@ -16,5 +16,7 @@
 
 {{OctopusReleases}}
 
+Merge this PR (not a squash) when you're ready... or don't. I'll be here. Uhhhh.
+
 ---
 <sub>*Ellipses intentional. The version bump implied, never stated.*</sub>

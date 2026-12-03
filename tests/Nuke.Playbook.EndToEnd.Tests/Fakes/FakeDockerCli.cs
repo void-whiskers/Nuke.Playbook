@@ -71,4 +71,24 @@ internal sealed class FakeDockerCli : IDockerCli
         this.Pushed.Add(image);
         FakeLog.Did("docker", $"push {image}");
     }
+
+    /// <summary>The images saved to a file for a scan.</summary>
+    public List<string> Saved { get; } = [];
+
+    /// <summary>The software bills of materials made: the image it is for, its name and version in the document, and the file.</summary>
+    public List<(string Name, string Version, Nuke.Common.IO.AbsolutePath File)> Sboms { get; } = [];
+
+    public void Save(string image, Nuke.Common.IO.AbsolutePath archive)
+    {
+        this.Saved.Add(image);
+        System.IO.File.WriteAllText(archive, "archive of " + image);
+        FakeLog.Did("docker", $"save {image}");
+    }
+
+    public void GenerateSbom(Nuke.Common.IO.AbsolutePath archive, Nuke.Common.IO.AbsolutePath outputFile, string name, string version)
+    {
+        this.Sboms.Add((name, version, outputFile));
+        System.IO.File.WriteAllText(outputFile, System.Text.Json.JsonSerializer.Serialize(new { bomFormat = "CycloneDX", metadata = new { component = new { type = "container", name, version } } }));
+        FakeLog.Did("docker", $"sbom {name} {version}");
+    }
 }

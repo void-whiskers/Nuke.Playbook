@@ -18,6 +18,10 @@ Spring gives it a name
 
 {{OctopusReleases}}
 
+Merge, do not squash,
+whenever you are ready,
+the tag waits for you.
+
 ---
 <sub>Somewhere, quietly</sub>
 <sub>a version finds its true name</sub>

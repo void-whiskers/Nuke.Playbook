@@ -16,7 +16,7 @@ public class PluginContextTests
     [InlineData(Tone.Pirate)]
     public void Tone_WhenPinned_IsTheOnePinned(Tone tone)
     {
-        var context = new PluginContext(_root, "test", staticVersioning: false, new FileSystem(), tone);
+        var context = new PluginContext(_root, "test", staticVersioning: false, sbomPackageId: null, new FileSystem(), tone);
 
         context.Tone.Should().Be(tone);
     }
@@ -24,8 +24,26 @@ public class PluginContextTests
     [Fact]
     public void Tone_WhenNotPinned_IsPickedFromTheKnownTones()
     {
-        var context = new PluginContext(_root, "test", staticVersioning: false, new FileSystem());
+        var context = new PluginContext(_root, "test", staticVersioning: false, sbomPackageId: null, new FileSystem());
 
         Enum.IsDefined(context.Tone).Should().BeTrue();
+    }
+
+    [Fact]
+    public void SbomPackageId_IsTheNameTheBuildDefinitionGave_AndTheSbomsAreOnWhenThereIsOne()
+    {
+        var context = new PluginContext(_root, "test", staticVersioning: false, sbomPackageId: "Demo.sbom", new FileSystem());
+
+        context.SbomPackageId.Should().Be("Demo.sbom");
+        context.IncludeSbom.Should().BeTrue();
+    }
+
+    [Fact]
+    public void SbomPackageId_WhenTheBuildDefinitionDidNotAsk_IsNull_AndTheSbomsAreOff()
+    {
+        var context = new PluginContext(_root, "test", staticVersioning: false, sbomPackageId: null, new FileSystem());
+
+        context.SbomPackageId.Should().BeNull();
+        context.IncludeSbom.Should().BeFalse();
     }
 }

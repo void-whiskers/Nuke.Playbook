@@ -87,6 +87,29 @@ public static class Targets
         return targetDefinition.OnlyWhenDynamic(() => IBase.Container.GetInstance<IBuildContext>().IsBuildType(BuildType.Release), "is a release build");
     }
 
+    /// <summary>
+    /// Software bills of materials are made for release candidates in CI, and only when the build definition asked for them (IBuild.WithSbom). A local build
+    /// makes them, whatever the branch is, only with --localSbom: it is there to try them out.
+    /// </summary>
+    public static ITargetDefinition OnlyWhenSbomsAreMade(this ITargetDefinition targetDefinition, IBase build)
+    {
+        ArgumentNullException.ThrowIfNull(targetDefinition);
+        ArgumentNullException.ThrowIfNull(build);
+        return targetDefinition.OnlyWhenDynamic(
+            () => IBase.Container.GetInstance<IBuildContext>() is { IncludeSbom: true } context
+                  && (build.IsServerBuild ? context.IsBuildType(BuildType.ReleaseCandidate) : build.LocalSbom),
+            "software bills of materials are on (WithSbom), and this is a release candidate build in CI or a local build with --localSbom");
+    }
+
+    /// <summary>The bills of materials of what a release made are attached to it, when the build definition asked for them (IBuild.WithSbom).</summary>
+    public static ITargetDefinition OnlyWhenSbomsAreAttached(this ITargetDefinition targetDefinition)
+    {
+        ArgumentNullException.ThrowIfNull(targetDefinition);
+        return targetDefinition.OnlyWhenDynamic(
+            () => IBase.Container.GetInstance<IBuildContext>() is { IncludeSbom: true } context && context.IsBuildType(BuildType.Release),
+            "software bills of materials are on (WithSbom) and this is a release build");
+    }
+
     public static ITargetDefinition OnlyWhenNotARelease(this ITargetDefinition targetDefinition)
     {
         ArgumentNullException.ThrowIfNull(targetDefinition);

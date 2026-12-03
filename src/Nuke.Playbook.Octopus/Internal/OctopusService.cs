@@ -13,6 +13,7 @@ using Nuke.Playbook.Nuget.Cli;
 using Nuke.Playbook.Octopus.Action;
 using Nuke.Playbook.Octopus.Cli;
 using Nuke.Playbook.Paket;
+using Nuke.Playbook.Sbom;
 using Nuke.Playbook.Versioning;
 using Octopus.Client.Model;
 using Octopus.Client.Model.BuildInformation;
@@ -33,8 +34,9 @@ internal sealed class OctopusService : IOctopusService
     private readonly IOctopusClient _octopusClient;
     private readonly PaketSettings _paketSettings;
     private readonly IOctopusSettingsProvider _settingsProvider;
+    private readonly ISbomPackages _sbomPackages;
 
-    public OctopusService(IBuildContextMutator buildContext, IOctopusSettingsProvider settingsProvider, IOctopusClient octopusClient, INugetService<OctopusFeed> nugetService, PaketSettings paketSettings, IFileSystem fileSystem, IGitClient gitClient, INugetPushCli nugetPushCli)
+    public OctopusService(IBuildContextMutator buildContext, IOctopusSettingsProvider settingsProvider, IOctopusClient octopusClient, INugetService<OctopusFeed> nugetService, PaketSettings paketSettings, IFileSystem fileSystem, IGitClient gitClient, INugetPushCli nugetPushCli, ISbomPackages sbomPackages)
     {
         this._buildContext = buildContext;
         this._settingsProvider = settingsProvider;
@@ -44,6 +46,7 @@ internal sealed class OctopusService : IOctopusService
         this._fileSystem = fileSystem;
         this._gitClient = gitClient;
         this._nugetPushCli = nugetPushCli;
+        this._sbomPackages = sbomPackages;
     }
 
     public async Task PushDeploymentPackagesAsync()
@@ -170,6 +173,131 @@ internal sealed class OctopusService : IOctopusService
         }
     }
 
+    public async Task PushSbomPackageAsync(string buildInfoLink, GitRepository repository)
+    {
+        var spaces = await this.SbomSpacesAsync().ConfigureAwait(false);
+        var package = spaces.Count == 0 ? null : this._sbomPackages.Pack();
+        if (package == null)
+        {
+            return;
+        }
+
+        var octopusSettings = this._settingsProvider.Settings;
+        var version = this._buildContext.BuildVersion.VersionAtBuildTime;
+        var buildInfoData = this.CreateBuildInformation(buildInfoLink, repository);
+        foreach (var space in spaces)
+        {
+            var spaceId = await this._octopusClient.ResolveSpaceIdAsync(space).ConfigureAwait(false);
+            Log.Debug("Pushing {package} to space '{space}' ({spaceId})", package.Name, space, spaceId);
+            this._nugetPushCli.Push([package], $"{octopusSettings.OctopusUrl}/{spaceId}/nuget/packages", octopusSettings.OctopusToken);
+            await this._octopusClient.PushBuildInformationAsync(this._sbomPackages.PackageId, version, buildInfoData).ConfigureAwait(false);
+        }
+    }
+
+    // The candidate was pushed to every space, so it is downloaded from the first, changed once, and pushed back to all of them.
+    public async Task PromoteSbomPackageAsync(string buildInfoLink, GitRepository repository)
+    {
+        var id = this._sbomPackages.PackageId;
+        var candidate = this._buildContext.SbomPackageVersion;
+        var spaces = await this.SbomSpacesAsync().ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(candidate) || spaces.Count == 0)
+        {
+            Log.Warning("There is no {package} package to promote: the release candidate did not record one, or no Octopus deployment process lists it", id);
+            return;
+        }
+
+        var octopusSettings = this._settingsProvider.Settings;
+        var rc = Version.Parse(candidate);
+        var firstSpaceId = await this._octopusClient.ResolveSpaceIdAsync(spaces.First()).ConfigureAwait(false);
+        var promotion = new LibraryPromotion
+        {
+            Artifact = new SbomDeploymentPackage { Name = id, Space = spaces.First() },
+            Versions = new VersionSet { Original = Version.Empty, Updated = rc },
+        };
+
+        var folder = await this._nugetService.PromoteLibrariesAsync(this._buildContext.TempDir / "promotion" / "nuget" / "octopus-sbom" / firstSpaceId, promotion).ConfigureAwait(false);
+        if (folder == null)
+        {
+            return;
+        }
+
+        var promoted = folder / $"{id}.{rc.ReleaseVersion()}.nupkg";
+        this._sbomPackages.PromoteContents(promoted);
+
+        var buildInfoData = this.CreateBuildInformation(buildInfoLink, repository);
+        foreach (var space in spaces)
+        {
+            var spaceId = await this._octopusClient.ResolveSpaceIdAsync(space).ConfigureAwait(false);
+            Log.Debug("Pushing {package} to space '{space}' ({spaceId})", promoted.Name, space, spaceId);
+            this._nugetPushCli.Push([promoted], $"{octopusSettings.OctopusUrl}/{spaceId}/nuget/packages", octopusSettings.OctopusToken);
+            await this._octopusClient.PushBuildInformationAsync(id, rc.ReleaseVersion(), buildInfoData).ConfigureAwait(false);
+        }
+    }
+
+    // The spaces where a deployment process lists the bills of materials package, which is the only place it goes. A project lists it in the process of the
+    // channel its candidates are released to, or the channel the release goes to, and the candidate and the release are in the same spaces. When no process
+    // lists it, nobody uses it: it is not pushed, and with no candidate to promote there is nothing to attach to the release either.
+    private async Task<IReadOnlyCollection<string>> SbomSpacesAsync()
+    {
+        var all = this._buildContext.BuildItems.WithAction<OctopusRelease>().SelectMany(i => i.Actions.Select(a => a.Space))
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
+        var listing = new List<string>();
+        foreach (var space in all)
+        {
+            if (await this.SpaceListsTheSbomPackageAsync(space).ConfigureAwait(false))
+            {
+                listing.Add(space);
+            }
+        }
+
+        if (listing.Count == 0)
+        {
+            Log.Warning("No Octopus deployment process lists {package}, so it is not pushed, and no software bills of materials are attached to the release", this._sbomPackages.PackageId);
+        }
+
+        return listing;
+    }
+
+    private async Task<bool> SpaceListsTheSbomPackageAsync(string space)
+    {
+        var packageId = this._sbomPackages.PackageId;
+        var projects = this._buildContext.BuildItems.WithAction<OctopusRelease>()
+            .SelectMany(i => i.Actions)
+            .Where(a => string.Equals(a.Space, space, StringComparison.Ordinal))
+            .Select(a => a.ProjectName)
+            .Distinct(StringComparer.Ordinal);
+
+        foreach (var projectName in projects)
+        {
+            var project = await this._octopusClient.FindProjectAsync(space, projectName).ConfigureAwait(false);
+            if (project == null)
+            {
+                continue;
+            }
+
+            var process = await this._octopusClient.GetDeploymentProcessAsync(space, project.DeploymentProcessId).ConfigureAwait(false);
+            foreach (var channelName in new[] { OctopusChannels.For(BuildType.ReleaseCandidate), OctopusChannels.For(BuildType.Release) })
+            {
+                var channel = await this._octopusClient.FindChannelAsync(space, project, channelName).ConfigureAwait(false);
+                if (channel == null)
+                {
+                    continue;
+                }
+
+                var template = await this._octopusClient.GetDeploymentTemplateAsync(space, process, channel).ConfigureAwait(false);
+                if (template.Packages.Any(p => string.Equals(p.PackageId, packageId, StringComparison.Ordinal)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     public async Task<IReadOnlyCollection<string>> ValidateReleaseAsync(string space, string projectName, IReadOnlyCollection<string> producedPackageIds)
     {
         if (await this._octopusClient.FindSpaceIdAsync(space).ConfigureAwait(false) == null)
@@ -206,7 +334,9 @@ internal sealed class OctopusService : IOctopusService
 
         await this.WarmAutomaticEnvironmentsAsync(space, channel).ConfigureAwait(false);
 
-        return OctopusReleaseValidation.MissingPackages(projectName, channelName, template.Packages, producedPackageIds);
+        // the bills of materials are produced for every project that lists them, though no build item of the project makes them
+        var produced = this._buildContext.IncludeSbom ? producedPackageIds.Append(this._sbomPackages.PackageId).ToArray() : producedPackageIds;
+        return OctopusReleaseValidation.MissingPackages(projectName, channelName, template.Packages, produced);
     }
 
     public async Task RefreshDeploymentsAsync()
@@ -436,6 +566,12 @@ internal sealed class OctopusService : IOctopusService
             {
                 current[artifact.NativeFullName] = (SelectVersion(isReleaseBuild, item.Version.VersionAtBuildTime), artifact.Emoji);
             }
+        }
+
+        // the bills of materials are a deployment package of every project that lists it, at the version of the build that made them
+        if (this._buildContext.IncludeSbom && this._buildContext.IsBuildType(BuildType.ReleaseCandidate, BuildType.Release))
+        {
+            current[this._sbomPackages.PackageId] = (SelectVersion(isReleaseBuild, this._buildContext.BuildVersion.VersionAtBuildTime), "📜");
         }
 
         return current;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Nuke.Playbook.Changes;
@@ -15,6 +16,8 @@ public sealed class FakeGithubClient : IGithubClient
 {
     private readonly List<(string Tag, string Title, string Body)> _createReleaseCalls = [];
     private readonly HashSet<string> _publishedReleases = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Tag, string Name), string> _releaseAssets = [];
+    private readonly List<(string Tag, string Name)> _attachCalls = [];
     private readonly List<IReadOnlySet<string>> _issueLabelRequests = [];
 
     private readonly List<IReadOnlySet<string>> _releaseNoteRequests = [];
@@ -52,6 +55,12 @@ public sealed class FakeGithubClient : IGithubClient
     public Exception? CreateReleaseFailure { get; set; }
 
     public IReadOnlyCollection<(string Tag, string Title, string Body)> CreateReleaseCalls => this._createReleaseCalls;
+    /// <summary>The assets of the releases, by tag and asset name, with their content.</summary>
+    public IReadOnlyDictionary<(string Tag, string Name), string> ReleaseAssets => this._releaseAssets;
+
+    /// <summary>Each asset that was really attached (not one that was there already), in order.</summary>
+    public IReadOnlyList<(string Tag, string Name)> AttachCalls => this._attachCalls;
+
     /// <summary>The tags whose GitHub release has been published; a release is a draft until it is.</summary>
     public IReadOnlyCollection<string> PublishedReleases => this._publishedReleases;
 
@@ -115,6 +124,28 @@ public sealed class FakeGithubClient : IGithubClient
         this._createReleaseCalls.Add((tagName, title, body));
         FakeLog.Did("github", $"create release {tagName}");
         return Task.CompletedTask;
+    }
+
+    public async Task EnsureReleaseAssetAsync(string fullRepo, string tagName, string assetName, Stream content, string gitHubToken)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        this.Faults.Trip($"github attach {assetName}");
+        if (!this._createReleaseCalls.Any(call => string.Equals(call.Tag, tagName, StringComparison.Ordinal)))
+        {
+            throw new InvalidOperationException($"There is no release for {tagName} to attach {assetName} to");
+        }
+
+        using var reader = new StreamReader(content);
+        var text = await reader.ReadToEndAsync().ConfigureAwait(false);
+        if (this._releaseAssets.TryGetValue((tagName, assetName), out var existing) && existing.Length == text.Length)
+        {
+            FakeLog.Did("github", $"attach {assetName} to {tagName}: it is there already");
+            return;
+        }
+
+        this._releaseAssets[(tagName, assetName)] = text;
+        this._attachCalls.Add((tagName, assetName));
+        FakeLog.Did("github", $"attach {assetName} to {tagName}");
     }
 
     public Task PublishReleaseAsync(string fullRepo, string tagName, string gitHubToken)
