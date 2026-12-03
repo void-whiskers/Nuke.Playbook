@@ -580,7 +580,8 @@ internal sealed class CoreService : ICoreService
             case false:
                 throw new ReleaseWorkflowException(
                     $"{release} does not have everything that is on {target}: most likely a hotfix was released after {release} was cut and has not been merged into it. "
-                    + $"Merge {target} into {release} (when a hotfix conflicts, a pull request has been opened for it), then {thenDo}.");
+                    + $"Ask a repo or org owner (one on the bypass list of the ruleset that protects release branches) to make sure {release} is up to date. "
+                    + $"Merge {target} into {release} (when a hotfix conflicts, a pull request has been opened for it, with the steps), then {thenDo}.");
             case null:
                 throw new ReleaseWorkflowException(
                     $"Git could not compare {release} with {target}, so whether {release} has everything that is on {target} is not known. "

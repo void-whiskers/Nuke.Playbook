@@ -8,13 +8,13 @@ Well partner, looks like you're the one who loaded that gun. Go on and review th
 
 You can run most of the trail locally by running `nuke` in the root of your repository - smart to scout it yourself before sending anyone else out there.
 
-If this is a release PR (`release-x.x.x` => `main`), then this ain't no ordinary shootout - fetch Will, we shouldn't have ridden into this state at all.
+If this is a release PR (`release-x.x.x` => `main`), then this ain't no ordinary shootout - fetch the repo or org owner, we shouldn't have ridden into this state at all.
 
 #### If it wasn't your changes:
 
-Then you're clear, stranger - go fetch Will instead, it's his problem now, he built this whole ~~rickety~~ town.
+Then you're clear, stranger - go fetch the repo or org owner instead, it's their problem now, they built this whole ~~rickety~~ town.
 
-Also holler about it in the saloon so everyone knows how bad he is at running this place. That'll teach him!
+Also holler about it in the saloon so everyone knows how bad they are at running this place. That'll teach them!
 
 ---
 

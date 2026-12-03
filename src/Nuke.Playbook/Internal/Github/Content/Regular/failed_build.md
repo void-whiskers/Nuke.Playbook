@@ -10,13 +10,13 @@ Firstly, what are you playing at fool?? You have brought this catastrophe upon u
 
 You can run most of the build process locally by running `nuke` in the root of your repository, I highly recommend you do that before you inflict any more of this upon the rest of us!
 
-If this is a release PR (`release-x.x.x` => `main`) then congratulations, you've achieved a whole new tier of disaster - make it Will's problem as we shouldn't have gotten into this state.
+If this is a release PR (`release-x.x.x` => `main`) then congratulations, you've achieved a whole new tier of disaster - make it the repo or org owner's problem as we shouldn't have gotten into this state.
 
 #### If it wasn't your changes:
 
-Then rejoice, for you are innocent, and go shout at Will instead - it's his problem now as he made this whole ~~crappy~~ thing, and clearly it has failed us all in our darkest hour.
+Then rejoice, for you are innocent, and go shout at the repo or org owner instead - it's their problem now as they made this whole ~~crappy~~ thing, and clearly it has failed us all in our darkest hour.
 
-Also post in a public channel how bad he is at doing anything. That'll teach him!
+Also post in a public channel how bad they are at doing anything. That'll teach them!
 
 ---
 

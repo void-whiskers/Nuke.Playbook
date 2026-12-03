@@ -10,13 +10,13 @@ Yeah. We know. We called it in the previous comment, remember? Go push another c
 
 You can run most of the build process locally by running `nuke` in the root of your repository, I highly recommend you do that, and maybe do it *before* pushing next time.
 
-If this is a release PR (`release-x.x.x` => `main`) then, well, we did warn you - make it Will's problem as we shouldn't have gotten into this state.
+If this is a release PR (`release-x.x.x` => `main`) then, well, we did warn you - make it the repo or org owner's problem as we shouldn't have gotten into this state.
 
 #### If it wasn't your changes:
 
-Then congratulations, you get to feel vindicated too - go shout at Will, it's his problem now as he made this whole ~~crappy~~ thing, and it has once again lived down to expectations.
+Then congratulations, you get to feel vindicated too - go shout at the repo or org owner, it's their problem now as they made this whole ~~crappy~~ thing, and it has once again lived down to expectations.
 
-Also post in a public channel how bad he is at doing anything. That'll teach him!
+Also post in a public channel how bad they are at doing anything. That'll teach them!
 
 ---
 

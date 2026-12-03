@@ -8,13 +8,13 @@ Then this one's on you, commander. Go review the flight logs and figure out what
 
 You can simulate most of the flight locally by running `nuke` in the root of your repository - highly recommended before the next launch window.
 
-If this is a release PR (`release-x.x.x` => `main`), then this isn't a routine loss - escalate to Will immediately, we shouldn't have gotten anywhere near this state.
+If this is a release PR (`release-x.x.x` => `main`), then this isn't a routine loss - escalate to the repo or org owner immediately, we shouldn't have gotten anywhere near this state.
 
 #### If it wasn't your changes:
 
-Then you're cleared of wrongdoing - go raise it with Will instead, it's his problem now, he built this whole ~~janky~~ spacecraft.
+Then you're cleared of wrongdoing - go raise it with the repo or org owner instead, it's their problem now, they built this whole ~~janky~~ spacecraft.
 
-Also broadcast on all public channels how badly he's doing at his job. That'll teach him!
+Also broadcast on all public channels how badly they're doing at their job. That'll teach them!
 
 ---
 

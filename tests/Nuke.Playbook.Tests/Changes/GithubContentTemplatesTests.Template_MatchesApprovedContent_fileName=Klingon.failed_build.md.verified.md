@@ -14,13 +14,13 @@ Then the failure is yours to avenge. Go review the logs and push another change 
 
 You can run most of the build process locally by running `nuke` in the root of your repository - a warrior who tests their blade before battle rarely dies to their own sword.
 
-If this is a release PR (`release-x.x.x` => `main`) then this dishonor runs deeper than one warrior can bear alone - make it Will's problem, we shouldn't have gotten into this state.
+If this is a release PR (`release-x.x.x` => `main`) then this dishonor runs deeper than one warrior can bear alone - make it the repo or org owner's problem, we shouldn't have gotten into this state.
 
 #### If it wasn't your changes:
 
-Then you bear no dishonor here - go challenge Will instead, it's his problem now, he forged this whole ~~crappy~~ battlefield.
+Then you bear no dishonor here - go challenge the repo or org owner instead, it's their problem now, they forged this whole ~~crappy~~ battlefield.
 
-Also proclaim his failings in a public channel, that the whole House may hear of it.
+Also proclaim their failings in a public channel, that the whole House may hear of it.
 
 ---
 

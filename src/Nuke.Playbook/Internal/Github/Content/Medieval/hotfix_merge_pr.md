@@ -2,17 +2,18 @@
 
 Hotfix {{Version}} rode out from `{{Source}}` whilst `{{Release}}` was yet under construction, and the two stand at odds, with conflicts no clerk could settle alone.
 
-**None shall resolve these conflicts in thy stead. Thou must do it thyself**, and this pull request shall not be merged until thou hast.
+**None shall resolve these conflicts in thy stead, save a maintainer of the repository or the realm who is named upon the bypass list of the ruleset that guards the release branches**: merge the hotfix into `{{Release}}` thyself and push the merge commit straight to it. Use not the merge button upon this pull request.
 
 ```
 git fetch origin
-git checkout {{Branch}}
-git merge origin/{{Release}}
+git checkout {{Release}}
+git pull --ff-only
+git merge --no-ff origin/{{Branch}}
 # fix the conflicts, commit, then
-git push
+git push origin {{Release}}
 ```
 
-**Settle the conflicts in this pull request, then merge it with a merge commit, not a squash**, lest the hotfix be carried in twice when the release reaches `{{Source}}`.
+**Make it a merge commit, not a squash**, lest the hotfix be carried in twice when the release reaches `{{Source}}`. This summons shall close of its own accord once the push lands.
 
 ---
 <sub>*This summons was raised of its own accord once the hotfix was proclaimed.*</sub>

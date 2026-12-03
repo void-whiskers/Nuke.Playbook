@@ -33,7 +33,7 @@ which branch you cut.
 3. When ready, open a pull request from the release branch into `main`. Its build is the **versioning pull request**: it reads the candidate versions from that tag, works out the final version of
    every component and tags `vnext-X.Y.Z` on `main`. The candidate build has to have finished and passed first: if the `X.Y.Z-components` tag is missing or empty the versioning build fails and says so,
    and you build the pull request again once the release branch build is done. Likewise, the `Promote` run fails if `vnext-X.Y.Z` has no components, rather than releasing nothing.
-   The release branch also has to contain everything on `main`: if a hotfix was released after the branch was cut and has not been merged into it, the versioning build fails and says to merge `main` into the release branch (a hotfix that conflicts opens a pull request for exactly that, see [Hotfixes](#hotfixes)). A ruleset that requires branches to be up to date stops the merge as well, but this check does not depend on it.
+   The release branch also has to contain everything on `main`: if a hotfix was released after the branch was cut and has not been merged into it, the versioning build fails and says to ask a repo or org owner to make sure the release branch is up to date by merging `main` into it (a hotfix that conflicts opens a pull request with the steps, see [Hotfixes](#hotfixes)). A ruleset that requires branches to be up to date stops the merge as well, but this check does not depend on it.
 4. Merge it. The push to `main` triggers the `main` workflow, which runs `Promote`:
    - packages and images built as candidates are republished at the release version (nothing is rebuilt);
    - the release tag `X.Y.Z` is created with the release notes, and a GitHub Release is created from it;
@@ -109,8 +109,10 @@ A hotfix does not replace the release under development, and it does not retarge
 the fix is not lost from the next release:
 
 - If the merge is clean, GitHub makes it with a merge commit and nothing more happens. If the release branch already has the hotfix, nothing happens either.
-- If the branches conflict, a branch `hotfix-merge/X.Y.Z-into-release-A.B.C` is created from `main`, and a pull request from it into the release branch is opened. GitHub Actions approves it; you resolve the
-  conflicts and approve it too (release branches need two reviews). Merge it with a merge commit, not a squash, so the hotfix is not merged again when the release reaches `main`.
+- If the branches conflict, a branch `hotfix-merge/X.Y.Z-into-release-A.B.C` is created from `main`, and a pull request from it into the release branch is opened, with the steps in it. It is not merged with its
+  button: a repo or org maintainer who is on the bypass list of the ruleset that protects release branches merges the branch into the release branch locally, resolves the conflicts, and pushes the merge commit
+  straight to the release branch. It has to be a merge commit, not a squash, so the hotfix is not merged again when the release reaches `main`; GitHub closes the pull request once the push lands. Without a
+  merge commit the release branch would still lack the hotfix as far as git is concerned, and the versioning pull request would fail the check below.
 
 The merge, the branch and the pull request are made with the `REPO_TOKEN`, so its account must be allowed past the release branches' pull request rule, merge commits must be allowed on release branches, and
 the repository must allow GitHub Actions to approve pull requests (if it does not, the approval is skipped with a warning and the pull request waits for two people).
@@ -121,7 +123,7 @@ Run the `major-release` workflow (manual, started from `main` or `master`: it fa
 with the notice described in [Open pull requests](#open-pull-requests-when-a-release-is-cut), and deletes the superseded release branch. The new branch starts from the open release branch, not from `main`, so nothing in that release is lost. It refuses to run, and cuts nothing, unless:
 
 - there is exactly one release branch, with a patch number of 0 (a branch such as `release-1.0.1` is a hotfix in progress: release it first);
-- that release branch has everything that is on `main`, which is not the case when a hotfix was released after it was cut and has not been merged in. Merge `main` into the release branch (a hotfix that conflicts opens a pull request for that) and run the workflow again.
+- that release branch has everything that is on `main`, which is not the case when a hotfix was released after it was cut and has not been merged in. Ask a repo or org owner to merge `main` into the release branch (a hotfix that conflicts opens a pull request with the steps) and run the workflow again.
 
 ## Local builds
 
