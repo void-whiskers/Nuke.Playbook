@@ -30,5 +30,7 @@ _No issues were linked in this change set._
 
 
 
+Squash this PR when you're ready.
+
 ---
 <sub>*Truly, a masterpiece. Frame this PR. Tell your parents. Tell strangers on the street.*</sub>

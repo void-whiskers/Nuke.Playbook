@@ -6,6 +6,7 @@ using Nuke.Common.Tooling;
 using Nuke.Common.Tools.DotNet;
 using Nuke.Common.Utilities;
 using Nuke.Playbook.DotNet.Action;
+using Nuke.Playbook.Sbom;
 using Serilog;
 
 namespace Nuke.Playbook.DotNet.Cli.Internal;
@@ -21,29 +22,17 @@ internal sealed class DotNetCli : IDotNetCli
     // reports each of those as an error although nothing is wrong.
     public bool Format(AbsolutePath solutionPath, bool verifyOnly)
     {
-        var clean = true;
-        var output = new List<(OutputType Type, string Text)>();
-        var handler = (IProcess process) =>
+        if (!verifyOnly)
         {
-            clean &= process.ExitCode == 0;
-            return (object?)null;
-        };
-        void Collect(OutputType type, string text) => output.Add((type, text));
+            // Applying fixes exits 0 whatever is left: a rule with no automatic fix (a naming violation, for one: "Unable to fix IDE1006") is only
+            // mentioned in the output. Whether the code conforms is decided by checking it afterwards, as a build that only verifies does.
+            var applied = new List<(OutputType Type, string Text)>();
+            RunFormat(solutionPath, verify: false, applied);
+            Log.Debug("dotnet format applied what it could fix ({lines} lines of output)", applied.Count);
+        }
 
-        // Nothing is restored here: the solution is restored once beforehand (the formatter would restore each solution for each of its two passes).
-        // The arguments are an interpolated string so Nuke builds them (a plain string is passed as one argument), and the options are written
-        // out as text rather than interpolated: a raw ({value:r}) value is treated as a secret and shows as [REDACTED] in the build log. The solution
-        // comes straight after the subcommand - --severity takes several values, so a path after it would be read as one of them.
-        if (verifyOnly)
-        {
-            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity minimal --verify-no-changes", logger: Collect, exitHandler: handler);
-            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity minimal --verify-no-changes", logger: Collect, exitHandler: handler);
-        }
-        else
-        {
-            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity minimal", logger: Collect, exitHandler: handler);
-            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity minimal", logger: Collect, exitHandler: handler);
-        }
+        var output = new List<(OutputType Type, string Text)>();
+        var clean = RunFormat(solutionPath, verify: true, output);
 
         if (clean)
         {
@@ -69,6 +58,34 @@ internal sealed class DotNetCli : IDotNetCli
                     ProcessTasks.DefaultLogger(type, text);
                 }
             }
+        }
+
+        return clean;
+    }
+
+    // Nothing is restored here: the solution is restored once beforehand (the formatter would restore each solution for each of its two passes).
+    // The arguments are an interpolated string so Nuke builds them (a plain string is passed as one argument), and the options are written
+    // out as text rather than interpolated: a raw ({value:r}) value is treated as a secret and shows as [REDACTED] in the build log. The solution
+    // comes straight after the subcommand - --severity takes several values, so a path after it would be read as one of them.
+    private static bool RunFormat(AbsolutePath solutionPath, bool verify, List<(OutputType Type, string Text)> output)
+    {
+        var clean = true;
+        var handler = (IProcess process) =>
+        {
+            clean &= process.ExitCode == 0;
+            return (object?)null;
+        };
+        void Collect(OutputType type, string text) => output.Add((type, text));
+
+        if (verify)
+        {
+            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity minimal --verify-no-changes", logger: Collect, exitHandler: handler);
+            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity minimal --verify-no-changes", logger: Collect, exitHandler: handler);
+        }
+        else
+        {
+            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity minimal", logger: Collect, exitHandler: handler);
+            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity minimal", logger: Collect, exitHandler: handler);
         }
 
         return clean;
@@ -193,6 +210,32 @@ internal sealed class DotNetCli : IDotNetCli
                 .CombineWith(projects, (s, l) => s.SetProject(l.ProjectFile))
         );
     }
+
+    public void GenerateSbom(AbsolutePath projectFile, AbsolutePath outputFile, string name, string version, bool application)
+    {
+        ArgumentNullException.ThrowIfNull(projectFile);
+        ArgumentNullException.ThrowIfNull(outputFile);
+
+        // the project is already restored by the build (--disable-package-restore): the tool reads what that restore wrote
+        var arguments = string.Join(' ',
+            "CycloneDX", Quoted(projectFile), "--output", Quoted(outputFile.Parent), "--filename", Quoted(outputFile.Name),
+            "--output-format Json --disable-package-restore --set-nuget-purl --spec-version", SbomFiles.SpecVersion,
+            "--set-name", Quoted(name), "--set-version", Quoted(version), "--set-type", application ? "Application" : "Library");
+
+        try
+        {
+            DotNetTasks.DotNet($"{arguments:r}", logInvocation: true, logOutput: true);
+        }
+        catch (ProcessException exception)
+        {
+            throw new BuildConfigurationException(
+                $"Could not make the software bill of materials of {projectFile.Name}. The CycloneDX tool is run from the repository's tool manifest: add it with `dotnet tool install CycloneDX`. {exception.Message}", exception);
+        }
+
+        SbomFiles.Normalise(outputFile);
+    }
+
+    private static string Quoted(string value) => $"\"{value}\"";
 
     public void GenerateCoverageReport(AbsolutePath reportsGlob, AbsolutePath targetDirectory, string tag)
     {

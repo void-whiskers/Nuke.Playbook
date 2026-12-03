@@ -20,6 +20,10 @@ Bask in the green glow
 
 {{OctopusReleases}}
 
+Squash it into one,
+whenever you are ready,
+the green waits for you.
+
 ---
 <sub>Somewhere, quietly</sub>
 <sub>a small green checkmark blooms bright</sub>

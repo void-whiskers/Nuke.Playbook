@@ -13,6 +13,7 @@ public class ApplicationImage : DockerImage, IDeploymentArtifact
 {
     public string? LocalBase { get; init; }
     public override string Type { get; } = nameof(ApplicationImage);
+    public override bool HasProjectSbom => true;
 }
 
 public class BaseImage : DockerImage, ILibraryArtifact

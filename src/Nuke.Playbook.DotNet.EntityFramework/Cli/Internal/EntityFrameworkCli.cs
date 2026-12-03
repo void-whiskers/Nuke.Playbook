@@ -1,5 +1,7 @@
+using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using Nuke.Common.Tools.DotNet;
+using Serilog;
 
 namespace Nuke.Playbook.DotNet.EntityFramework.Cli.Internal;
 
@@ -12,8 +14,10 @@ internal sealed class EntityFrameworkCli : IEntityFrameworkCli
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        // the invocation is not logged: the arguments hold the connection string, password included
-        DotNetTasks.DotNet($"{Arguments(request):r}", logInvocation: false, logOutput: true);
+        // logged with the password taken out of the connection string. The tool writes its own progress ("Build started...") to its error stream, which Nuke
+        // would log as errors, so both streams are logged as information: a failure is the exit code, and the exception it throws carries the output.
+        Log.Information("dotnet {arguments}", Arguments(request with { Connection = Redact(request.Connection) }));
+        DotNetTasks.DotNet($"{Arguments(request):r}", logInvocation: false, logOutput: true, logger: (_, text) => Log.Information("{text}", text));
     }
 
     internal static string Arguments(ScaffoldRequest request)
@@ -52,6 +56,21 @@ internal sealed class EntityFrameworkCli : IEntityFrameworkCli
         }
 
         return string.Join(' ', arguments);
+    }
+
+    // the connection string without its password, whichever of the names the provider uses for it
+    internal static string Redact(string connection)
+    {
+        var builder = new DbConnectionStringBuilder { ConnectionString = connection };
+        foreach (var key in new[] { "Password", "Pwd" })
+        {
+            if (builder.ContainsKey(key))
+            {
+                builder[key] = "***";
+            }
+        }
+
+        return builder.ConnectionString;
     }
 
     // every value is quoted, so a connection string with a space or a semicolon in it reaches the tool as one argument

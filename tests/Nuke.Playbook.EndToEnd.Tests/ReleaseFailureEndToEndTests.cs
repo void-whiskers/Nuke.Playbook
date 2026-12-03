@@ -84,7 +84,7 @@ public class ReleaseFailureEndToEndTests
         var result = this.Run(scenario.PullRequestBuild("release-1.1.0", "main", number: 7).ExpectingFailure("CoreBoot"));
 
         result.ExitCode.Should().NotBe(0);
-        result.Log.Should().Contain("release-1.1.0 does not have everything that is on main").And.Contain("Merge main into release-1.1.0");
+        result.Log.Should().Contain("release-1.1.0 does not have everything that is on main").And.Contain("Merge main into release-1.1.0").And.Contain("repo or org owner");
         scenario.Fixture.Git.GetTagRefs("vnext-*").Should().BeEmpty("a release must not be set up from a branch that is missing a hotfix");
     }
 
@@ -235,7 +235,7 @@ public class ReleaseFailureEndToEndTests
         var result = this.Run(scenario.ReleaseMajorWorkflow(), PlaybookTarget.ReleaseMajor);
 
         result.ExitCode.Should().NotBe(0);
-        result.Log.Should().Contain("release-1.1.0 does not have everything that is on main").And.Contain("Merge main into release-1.1.0").And.Contain("run the major release again");
+        result.Log.Should().Contain("release-1.1.0 does not have everything that is on main").And.Contain("Merge main into release-1.1.0").And.Contain("repo or org owner").And.Contain("run the major release again");
         AssertNothingWasCut(scenario, "release-1.1.0");
     }
 

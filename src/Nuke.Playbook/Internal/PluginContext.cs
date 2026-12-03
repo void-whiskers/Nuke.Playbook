@@ -16,11 +16,12 @@ internal sealed class PluginContext : IPluginContext
 {
     private readonly Lazy<AbsolutePath> _lazyTempDir;
 
-    public PluginContext(AbsolutePath rootDirectory, string title, bool staticVersioning, IFileSystem fileSystem, Tone? tone = null)
+    public PluginContext(AbsolutePath rootDirectory, string title, bool staticVersioning, string? sbomPackageId, IFileSystem fileSystem, Tone? tone = null)
     {
         this.RootDirectory = rootDirectory;
         this.Title = title;
         this.StaticVersioning = staticVersioning;
+        this.SbomPackageId = sbomPackageId;
         this.Tone = tone ?? TonePicker.Pick(Random.Shared, DateTime.UtcNow);
         this.FileSystem = fileSystem;
         this._lazyTempDir = new Lazy<AbsolutePath>(() =>
@@ -35,6 +36,8 @@ internal sealed class PluginContext : IPluginContext
     public AbsolutePath TempDir => this._lazyTempDir.Value;
     public string Title { get; }
     public bool StaticVersioning { get; }
+    public string? SbomPackageId { get; }
+    public bool IncludeSbom => this.SbomPackageId != null;
     public Tone Tone { get; }
     public IFileSystem FileSystem { get; }
 }

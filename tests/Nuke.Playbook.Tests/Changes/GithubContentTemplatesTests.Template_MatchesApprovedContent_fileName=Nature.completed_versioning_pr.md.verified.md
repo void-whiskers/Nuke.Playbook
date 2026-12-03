@@ -12,5 +12,7 @@ Watch closely. This part only happens once per release, and it happens quietly.
 
 {{OctopusReleases}}
 
+When you're ready, merge this PR (not a squash). The meadow will wait.
+
 ---
 <sub>*A rare transition, this. By the time you're reading it, it's already complete.*</sub>

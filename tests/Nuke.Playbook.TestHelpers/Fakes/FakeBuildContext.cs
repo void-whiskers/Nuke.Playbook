@@ -35,6 +35,9 @@ public sealed class FakeBuildContext : IBuildContextMutator
     public GitRepository GitRepository { get; set; } = FakeBuildEnvironment.RepositoryOn("main", (AbsolutePath)"/repo");
     public PrInfo? PullRequest { get; set; }
     public bool StaticVersioning { get; set; }
+    public string? SbomPackageId { get; set; }
+    public bool IncludeSbom => this.SbomPackageId != null;
+    public string? SbomPackageVersion { get; set; }
     public string BaseBranch { get; set; } = "main";
     public ChangeSummary ChangeSummary { get; set; } = new() { ChangedBuildFiles = new HashSet<AbsolutePath>(), ReferencedIssues = new HashSet<string>(StringComparer.Ordinal) };
     public ReleaseNotesSummary? ReleaseNotes { get; set; }
@@ -56,6 +59,8 @@ public sealed class FakeBuildContext : IBuildContextMutator
     public void SetIntegrationTestSummaries(IReadOnlyCollection<ProjectTestSummary> summaries) => this.IntegrationTestSummaries = summaries;
     public void SetDatabaseVerificationSummaries(IReadOnlyCollection<DatabaseVerificationSummary> summaries) => this.DatabaseVerificationSummaries = summaries;
     public void SetOctopusReleaseSummaries(IReadOnlyCollection<OctopusReleaseSummary> summaries) => this.OctopusReleaseSummaries = summaries;
+
+    public void SetSbomPackageVersion(string? version) => this.SbomPackageVersion = version;
     public void SetIntermediateBuildItems(ImmutableArray<BuildItem> buildItems) => this.IntermediateItems = buildItems;
     public void SetBuildItemsCollection(ImmutableArray<VersionedBuildItem> buildItems) => this.BuildItems = new BuildItemsCollection(buildItems);
 }

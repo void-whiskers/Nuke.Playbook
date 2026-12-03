@@ -30,6 +30,7 @@ internal static class TestBuildRunner
     /// <param name="rootDirectory">The directory the build runs against, instead of NukeBuild.RootDirectory.</param>
     /// <param name="name">The build's name.</param>
     /// <param name="staticVersioning">Whether the build uses static versioning.</param>
+    /// <param name="sbomPackageId">The name the build definition gives the software bill of materials package, when it asks for them.</param>
     /// <param name="overrides">
     /// Runs as one more plugin after every plugin generated onto the build definition, with the container and
     /// plugin context, so it can replace anything they (or CoreBoot) registered - the fake git/GitHub clients,
@@ -44,7 +45,7 @@ internal static class TestBuildRunner
     /// <paramref name="overrides"/> because plugins capture it while registering, before overrides run.
     /// </param>
     public static int Run<T>(AbsolutePath rootDirectory, string name = "e2e-test", bool staticVersioning = false,
-        Action<Container, IPluginContext>? overrides = null, IFileSystem? fileSystem = null, PlaybookTarget? entry = null, Tone? tone = null)
+        Action<Container, IPluginContext>? overrides = null, IFileSystem? fileSystem = null, PlaybookTarget? entry = null, Tone? tone = null, string? sbomPackageId = null)
         where T : Playbook, new()
     {
         ForgetParametersFromEarlierRuns();
@@ -53,7 +54,7 @@ internal static class TestBuildRunner
 
         try
         {
-            return RunCore<T>(rootDirectory, name, staticVersioning, overrides, fileSystem, entry, tone);
+            return RunCore<T>(rootDirectory, name, staticVersioning, overrides, fileSystem, entry, tone, sbomPackageId);
         }
         finally
         {
@@ -118,11 +119,16 @@ internal static class TestBuildRunner
     }
 
     private static int RunCore<T>(AbsolutePath rootDirectory, string name, bool staticVersioning,
-        Action<Container, IPluginContext>? overrides, IFileSystem? fileSystem, PlaybookTarget? entry, Tone? tone)
+        Action<Container, IPluginContext>? overrides, IFileSystem? fileSystem, PlaybookTarget? entry, Tone? tone, string? sbomPackageId)
         where T : Playbook, new()
     {
         var build = Internal.Build.For(name)
             .WithRootDirectory(rootDirectory);
+
+        if (sbomPackageId != null)
+        {
+            build.WithSbom(sbomPackageId);
+        }
 
         if (staticVersioning)
         {

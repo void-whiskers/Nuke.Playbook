@@ -33,7 +33,7 @@ which branch you cut.
 3. When ready, open a pull request from the release branch into `main`. Its build is the **versioning pull request**: it reads the candidate versions from that tag, works out the final version of
    every component and tags `vnext-X.Y.Z` on `main`. The candidate build has to have finished and passed first: if the `X.Y.Z-components` tag is missing or empty the versioning build fails and says so,
    and you build the pull request again once the release branch build is done. Likewise, the `Promote` run fails if `vnext-X.Y.Z` has no components, rather than releasing nothing.
-   The release branch also has to contain everything on `main`: if a hotfix was released after the branch was cut and has not been merged into it, the versioning build fails and says to merge `main` into the release branch (a hotfix that conflicts opens a pull request for exactly that, see [Hotfixes](#hotfixes)). A ruleset that requires branches to be up to date stops the merge as well, but this check does not depend on it.
+   The release branch also has to contain everything on `main`: if a hotfix was released after the branch was cut and has not been merged into it, the versioning build fails and says to ask a repo or org owner to make sure the release branch is up to date by merging `main` into it (a hotfix that conflicts opens a pull request with the steps, see [Hotfixes](#hotfixes)). A ruleset that requires branches to be up to date stops the merge as well, but this check does not depend on it.
 4. Merge it. The push to `main` triggers the `main` workflow, which runs `Promote`:
    - packages and images built as candidates are republished at the release version (nothing is rebuilt);
    - the release tag `X.Y.Z` is created with the release notes, and a GitHub Release is created from it;
@@ -49,6 +49,34 @@ request that is merged into the release branch. The pull request build itself ve
 pull requests named by the commits merged since the last release (a squash merge names its pull request, as `(#123)`): one with the label is enough, and it counts for every candidate built on that branch
 until the release is made. The candidate records every component in the `X.Y.Z-components` tag, so the versioning pull request and the release carry them all. Components marked as unversioned stay unversioned.
 The label has to exist in the repository, and the build reads it by name without regard to case.
+
+## Software bills of materials
+
+Call `.WithSbom("Your.Product.sbom")` on the build definition (it is off unless you do) and a release candidate makes a CycloneDX software bill of materials for each package, application and image, and
+packs them all into one NuGet package with that name. The package is versioned with the build (`1.2.0-rc.4` for the candidate). Only release candidate builds and promotion deal with them: branch and pull
+request builds do not. A bill that cannot be made fails the build.
+
+- **Packages and applications** (anything made from a .NET project: NuGet libraries, dotnet tools, Paket and deployment packages, and executables shipped as an image): the bill is made from the project's
+  restored dependencies, with the `CycloneDX` tool from your repository's tool manifest. It is made for the ones this release changed, and goes in the package under `sbom/dotnet/`.
+- **Images** (every image in the repository, whether or not the release changed it): the image is saved with `docker save` and scanned by the official Syft image, pinned to a version and digest in Playbook.
+  The scanner is only given the folder holding the saved image, never the docker socket. Only packages are listed, not every file they own (the files were most of a scan: about 95% of the entries).
+  An image the build did not change is pulled at the version it was released at first. These go in the package under
+  `sbom/docker/`.
+- **Where the package goes.** With the Octopus plugin it is a deployment package like any other: pushed (with build information) only to the built-in feed of each space where a project of the repository lists
+  it in its deployment process, selected by the release of every project that lists it, and promoted in those spaces with the release. If no process lists it, nobody uses it: it is not pushed, a warning says
+  so, and with no candidate to promote no bills of materials are attached to the release. It does not go to the NuGet feed. Without the Octopus plugin it goes to a feed of its own, `SbomFeed` and
+  `SbomToken` (`NUKE_SBOMFEED`, `NUKE_SBOMTOKEN`), which are required in CI when `WithSbom` is used and there is no Octopus plugin.
+- **Promotion** downloads the candidate's package, changes the versions inside every bill to the versions the release gives, pushes it as the release version (`1.2.0`), and attaches the files to the GitHub
+  Release, loose, as `<name>.dotnet.cdx.json` and `<name>.docker.cdx.json`. Nothing is made again at promotion, and the other packages carry no bills of materials: this package is where they all are, for
+  whatever deploys them.
+
+A local build only makes them with `--localSbom`, and then on whatever branch you are on, so they can be tried out. Without `--localNugetPush` (or `--localOctopus`) the package is packed but not pushed, so you
+can look at the files and the package under `.build_temp`.
+
+They are written as CycloneDX 1.6, not the newest version the tools default to, because many parsers and platforms stop at 1.6. The tools are written as the list of vendor, name and version that every version of the format accepts, and the files are indented, because several viewers read nothing else.
+
+The files are written under `.build_temp/sbom` while the build runs. They are attached while the release is still a draft, as a published release can be immutable, and an attachment that is there already
+with the same size is left alone, so a release that failed part of the way can be run again.
 
 ## Release notes
 
@@ -81,8 +109,10 @@ A hotfix does not replace the release under development, and it does not retarge
 the fix is not lost from the next release:
 
 - If the merge is clean, GitHub makes it with a merge commit and nothing more happens. If the release branch already has the hotfix, nothing happens either.
-- If the branches conflict, a branch `hotfix-merge/X.Y.Z-into-release-A.B.C` is created from `main`, and a pull request from it into the release branch is opened. GitHub Actions approves it; you resolve the
-  conflicts and approve it too (release branches need two reviews). Merge it with a merge commit, not a squash, so the hotfix is not merged again when the release reaches `main`.
+- If the branches conflict, a branch `hotfix-merge/X.Y.Z-into-release-A.B.C` is created from `main`, and a pull request from it into the release branch is opened, with the steps in it. It is not merged with its
+  button: a repo or org maintainer who is on the bypass list of the ruleset that protects release branches merges the branch into the release branch locally, resolves the conflicts, and pushes the merge commit
+  straight to the release branch. It has to be a merge commit, not a squash, so the hotfix is not merged again when the release reaches `main`; GitHub closes the pull request once the push lands. Without a
+  merge commit the release branch would still lack the hotfix as far as git is concerned, and the versioning pull request would fail the check below.
 
 The merge, the branch and the pull request are made with the `REPO_TOKEN`, so its account must be allowed past the release branches' pull request rule, merge commits must be allowed on release branches, and
 the repository must allow GitHub Actions to approve pull requests (if it does not, the approval is skipped with a warning and the pull request waits for two people).
@@ -93,7 +123,7 @@ Run the `major-release` workflow (manual, started from `main` or `master`: it fa
 with the notice described in [Open pull requests](#open-pull-requests-when-a-release-is-cut), and deletes the superseded release branch. The new branch starts from the open release branch, not from `main`, so nothing in that release is lost. It refuses to run, and cuts nothing, unless:
 
 - there is exactly one release branch, with a patch number of 0 (a branch such as `release-1.0.1` is a hotfix in progress: release it first);
-- that release branch has everything that is on `main`, which is not the case when a hotfix was released after it was cut and has not been merged in. Merge `main` into the release branch (a hotfix that conflicts opens a pull request for that) and run the workflow again.
+- that release branch has everything that is on `main`, which is not the case when a hotfix was released after it was cut and has not been merged in. Ask a repo or org owner to merge `main` into the release branch (a hotfix that conflicts opens a pull request with the steps) and run the workflow again.
 
 ## Local builds
 

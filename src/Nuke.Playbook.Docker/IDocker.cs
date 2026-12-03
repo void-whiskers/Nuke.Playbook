@@ -57,7 +57,7 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
         _ =>
             _.Extends(this.Setup)
                 // only to work in docker (build, push or promote): not for a build with no images, and not for the versioning pull request, which only records a version
-                .OnlyWhenChangedDockerImages()
+                .OnlyWhenDockerImagesNeedTheRegistry()
                 .OnlyWhenNotAVersioningPullRequest()
                 .OnlyWhenRunningInCi(this)
                 .ExecutesFromDi<IDockerService>(s =>
@@ -86,6 +86,21 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
                 {
                     this.RequireDockerInCi();
                     s.BuildAppImages();
+                });
+
+    // In the stage between packaging and publishing: the images are built and loaded by now, and not yet pushed. A release candidate's bill of materials of each
+    // image is made here, to be collected into the SBOM package.
+    public Target DockerSbom =>
+        _ =>
+            _.Extends(this.Sbom)
+                .After(this.DockerLogin)
+                .OnlyWhenSbomsAreMade(this)
+                .OnlyWhenAnyDockerImages()
+                .OnlyWhenDockerCanRun(this)
+                .ExecutesFromDi<IDockerService>(s =>
+                {
+                    this.RequireDockerInCi();
+                    s.GenerateSboms();
                 });
 
     public Target DockerPublishImages =>

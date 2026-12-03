@@ -233,6 +233,64 @@ public sealed class GithubClientTests
         (await act.Should().ThrowAsync<ReleaseWorkflowException>().ConfigureAwait(true)).Which.Message.Should().Contain("v1.2.0");
     }
 
+
+    private static MemoryStream Content(string text) => new(System.Text.Encoding.UTF8.GetBytes(text));
+
+    private void ADraftRelease(params string[] assetsAsNameAndSize)
+    {
+        this._api.Repository.Release.GetAll("owner", "repo").Returns(new List<Release> { Model<Release>("""{"id":7,"tag_name":"v1.2.0","draft":true}""") });
+        this._api.Repository.Release.GetAllAssets("owner", "repo", 7)
+            .Returns(assetsAsNameAndSize.Select((a, i) => Model<ReleaseAsset>($$"""{"id":{{100 + i}},"name":"{{a.Split(':')[0]}}","size":{{a.Split(':')[1]}}}""")).ToList());
+    }
+
+    [Fact]
+    public async Task EnsureReleaseAsset_ForAnAssetTheReleaseDoesNotHave_UploadsIt()
+    {
+        this.ADraftRelease();
+        using var content = Content("{}");
+
+        await this._client.EnsureReleaseAssetAsync(Repo, "v1.2.0", "Lib.cdx.json", content, Token).ConfigureAwait(true);
+
+        await this._api.Repository.Release.Received(1).UploadAsset(Arg.Is<Release>(r => r.Id == 7), Arg.Is<ReleaseAssetUpload>(u => u.FileName == "Lib.cdx.json")).ConfigureAwait(true);
+    }
+
+    [Fact]
+    public async Task EnsureReleaseAsset_ForAnAssetThatIsThereWithTheSameSize_DoesNothing()
+    {
+        this.ADraftRelease("Lib.cdx.json:2");
+        using var content = Content("{}");
+
+        await this._client.EnsureReleaseAssetAsync(Repo, "v1.2.0", "Lib.cdx.json", content, Token).ConfigureAwait(true);
+
+        await this._api.Repository.Release.DidNotReceive().UploadAsset(Arg.Any<Release>(), Arg.Any<ReleaseAssetUpload>()).ConfigureAwait(true);
+        await this._api.Repository.Release.DidNotReceive().DeleteAsset("owner", "repo", Arg.Any<int>()).ConfigureAwait(true);
+    }
+
+    [Fact]
+    public async Task EnsureReleaseAsset_ForAnAssetThatIsThereWithAnotherSize_ReplacesIt()
+    {
+        this.ADraftRelease("Lib.cdx.json:99");
+        using var content = Content("{}");
+
+        await this._client.EnsureReleaseAssetAsync(Repo, "v1.2.0", "Lib.cdx.json", content, Token).ConfigureAwait(true);
+
+        await this._api.Repository.Release.Received(1).DeleteAsset("owner", "repo", 100).ConfigureAwait(true);
+        await this._api.Repository.Release.Received(1).UploadAsset(Arg.Any<Release>(), Arg.Is<ReleaseAssetUpload>(u => u.FileName == "Lib.cdx.json")).ConfigureAwait(true);
+    }
+
+    [Fact]
+    public async Task EnsureReleaseAsset_ForATagWithNoRelease_Fails()
+    {
+        this._api.Repository.Release.GetAll("owner", "repo").Returns(new List<Release>());
+        var act = async () =>
+        {
+            using var content = Content("{}");
+            await this._client.EnsureReleaseAssetAsync(Repo, "v1.2.0", "Lib.cdx.json", content, Token).ConfigureAwait(true);
+        };
+
+        (await act.Should().ThrowAsync<ReleaseWorkflowException>().ConfigureAwait(true)).Which.Message.Should().Contain("Lib.cdx.json");
+    }
+
     [Fact]
     public async Task FindOpenPullRequest_IsTheNumberOfTheOpenPullRequestFromTheHeadIntoTheBase_OrNull()
     {

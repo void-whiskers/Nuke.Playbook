@@ -14,5 +14,7 @@ Let's operationalize this energy going forward. Doubling down on what's clearly 
 
 {{OctopusReleases}}
 
+Next step: squash this PR when you're ready. Please circle back with any blockers.
+
 ---
 <sub>*Adding this to the highlights deck for the next all-hands.*</sub>

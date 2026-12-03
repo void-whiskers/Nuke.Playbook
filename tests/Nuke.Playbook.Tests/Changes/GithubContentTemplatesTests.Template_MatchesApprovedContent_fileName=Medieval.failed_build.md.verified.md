@@ -8,13 +8,13 @@ Then speak plainly, fool of a knight - what madness possessed thee to push such 
 
 Thou mayest run most of the build process within thine own keep by invoking `nuke` at the root of the repository - a wise practice before sending squires to their doom.
 
-Should this be a release PR (`release-x.x.x` => `main`), then this is no mere skirmish - summon Will, for we ought never have reached this state.
+Should this be a release PR (`release-x.x.x` => `main`), then this is no mere skirmish - summon the repo or org owner, for we ought never have reached this state.
 
 #### If it was not thy doing:
 
-Then thou art blameless, brave one - go summon Will instead, for he forged this whole ~~cursed~~ contraption and it hath failed the realm once again.
+Then thou art blameless, brave one - go summon the repo or org owner instead, for they forged this whole ~~cursed~~ contraption and it hath failed the realm once again.
 
-Proclaim it also in the town square, that all may know of his shortcomings.
+Proclaim it also in the town square, that all may know of their shortcomings.
 
 ---
 

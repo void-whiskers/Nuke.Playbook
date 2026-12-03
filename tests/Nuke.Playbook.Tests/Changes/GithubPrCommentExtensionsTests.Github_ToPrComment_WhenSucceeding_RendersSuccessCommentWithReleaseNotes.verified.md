@@ -31,5 +31,7 @@ World hunger? Solved, probably, as a side effect. Global peace? Basically inevit
 
 
 
+Squash this PR when you're ready.
+
 ---
 <sub>*Truly, a masterpiece. Frame this PR. Tell your parents. Tell strangers on the street.*</sub>

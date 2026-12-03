@@ -59,7 +59,7 @@ public sealed class DockerPromoteContractTests
         {
             BuildItems = TestCore.Items(new VersionedBuildItem([image]) { Name = this._name, ItemFolder = (AbsolutePath)Path.GetDirectoryName(image.DockerFile)!, Version = version }),
         };
-        new DockerService(context, cli, new SettingsProvider(), new LocalBaseImageResolver(context)).Promote();
+        new DockerService(context, cli, new SettingsProvider(), new LocalBaseImageResolver(context), new System.IO.Abstractions.FileSystem()).Promote();
 
         this._sandbox.Tags(this.Repository).Should().Contain(["1.1.0-rc.1", "1.1.0", "stable", "latest"]);
         this.Digest("1.1.0").Should().Be(this.Digest("1.1.0-rc.1"), "promoting does not build anything new");

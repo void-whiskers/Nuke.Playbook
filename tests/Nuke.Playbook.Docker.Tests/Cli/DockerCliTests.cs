@@ -94,6 +94,43 @@ public sealed class DockerCliTests : IDisposable
         DockerSandbox.Docker($"image inspect {this.Reference("extra")}", ignoreFailure: true).Should().Contain("No such image", "the meta file's tags are for a release");
     }
 
+
+    // the image is saved to a file and the pinned Syft image is run over the folder holding it: no daemon is given to the scanner
+    [Fact]
+    public void GenerateSbom_OfASavedImage_WritesACycloneDxDocumentNamedAndVersionedAsAsked()
+    {
+        var item = this.Image();
+        this._cli.BuildAndLoad([item], image => "scratch");
+        var folder = Directory.CreateTempSubdirectory("sbom-test-").FullName;
+        try
+        {
+            var archive = (AbsolutePath)Path.Combine(folder, "image.tar");
+            var output = (AbsolutePath)Path.Combine(folder, "image.cdx.json");
+
+            this._cli.Save(this.Reference("1.2.3"), archive);
+            this._cli.GenerateSbom(archive, output, this.Repository, "1.2.3");
+
+            var text = System.IO.File.ReadAllText(output);
+            using var document = System.Text.Json.JsonDocument.Parse(text);
+            var root = document.RootElement;
+            root.GetProperty("bomFormat").GetString().Should().Be("CycloneDX");
+            root.GetProperty("specVersion").GetString().Should().Be("1.6");
+            var component = root.GetProperty("metadata").GetProperty("component");
+            component.GetProperty("name").GetString().Should().Be(this.Repository);
+            component.GetProperty("version").GetString().Should().Be("1.2.3");
+            component.GetProperty("type").GetString().Should().Be("container");
+
+            // the tools are the list every version of the format has, and the document is not on one line: the viewers in common use read nothing else
+            var tools = root.GetProperty("metadata").GetProperty("tools");
+            tools.ValueKind.Should().Be(System.Text.Json.JsonValueKind.Array);
+            tools[0].GetProperty("name").GetString().Should().Be("syft");
+            text.Split('\n').Length.Should().BeGreaterThan(10);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
     [Fact]
     public void BuildAndLoad_PutsTheLabelsAndBuildArgsOnTheImage()
     {

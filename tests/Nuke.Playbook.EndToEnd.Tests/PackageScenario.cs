@@ -35,7 +35,9 @@ internal sealed class PackageScenario : IDisposable
     public PackageScenario(string releasedVersion = "1.0.0", string fixture = "PackageKinds/Library", WarGameType type = WarGameType.Server)
     {
         this.Fixture = E2EFixture.OnDisk(type).Fixture(fixture);
-        this.Paket = new FakePaketCli(this.Fixture.FileSystem);
+        this.Paket = new FakePaketCli(this.Fixture.FileSystem, this.Fixture.Root);
+        this.NugetPackages.Feed = this.NugetPush;
+        this.OctopusPackages.Feed = this.NugetPush;
 
         // the last release: its tag, and the component versions recorded when it was cut
         this.Fixture.Git.SeedTag(releasedVersion);
@@ -170,6 +172,7 @@ internal sealed class PackageScenario : IDisposable
             if (this.FakeNugetFeed)
             {
                 container.RegisterInstance<IPackageDownloader<NugetV3Feed>>(this.NugetPackages);
+                container.RegisterInstance<IPackageDownloader<SbomFeed>>(this.NugetPackages);
             }
 
             configure?.Invoke(container, context);

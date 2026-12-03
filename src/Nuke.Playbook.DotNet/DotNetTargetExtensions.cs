@@ -1,4 +1,5 @@
 using Nuke.Common;
+using Nuke.Playbook.Component.Actions;
 using Nuke.Playbook.Context;
 using Nuke.Playbook.DotNet.Action;
 using Nuke.Playbook.Extension;
@@ -40,6 +41,19 @@ public static class DotNetTargetExtensions
         ArgumentNullException.ThrowIfNull(targetDefinition);
 
         return targetDefinition.OnlyWhenHasAction<DotnetPublish>(c => c.ChangedPublishProjects(), $"has one or more {nameof(DotnetPublish)} that are versioned");
+    }
+
+    public static ITargetDefinition OnlyWhenDotnetProjectsHaveASbom(this ITargetDefinition targetDefinition, IDotNet dotnet)
+    {
+        ArgumentNullException.ThrowIfNull(targetDefinition);
+        ArgumentNullException.ThrowIfNull(dotnet);
+        return targetDefinition.OnlyWhenDynamic(
+            () =>
+            {
+                var items = IBase.Container.GetInstance<IBuildContext>().BuildItems;
+                return (dotnet.LocalSbom && !dotnet.IsServerBuild ? items : items.OnlyChanged()).WithAction<IBuildArtifact>().Any(i => i.Actions.Any(a => a.HasProjectSbom));
+            },
+            "has one or more packages or applications to make a software bill of materials of");
     }
 
     public static ITargetDefinition OnlyWhenDotnetProjectsToPack(this ITargetDefinition targetDefinition)

@@ -12,5 +12,7 @@ Cleared for tagging. Send it home.
 
 {{OctopusReleases}}
 
+Merge this PR (not a squash) when you're ready. Standing by.
+
 ---
 <sub>*Mission control is already filing this one under "success," whatever the logs from three attempts ago might say.*</sub>

@@ -24,6 +24,7 @@ What each workflow does is in [The release flow](release-flow.md); the parameter
 | Repository secret | `NUKE_OCTOPUSTOKEN` | An Octopus service account API key (only with the Octopus plugin) |
 | Repository variables | `NUKE_DOCKERREGISTRY`, `NUKE_DOCKERORG` | The registry (for example `ghcr.io/my-org`) and organisation images are pushed under |
 | Repository variable | `NUKE_NUGETFEED` | The NuGet feed packages are pushed to and promoted from |
+| Repository variable and secret | `NUKE_SBOMFEED`, `NUKE_SBOMTOKEN` | The feed the software bills of materials package goes to (only with `WithSbom(...)` and no Octopus plugin, which takes the package itself) |
 | Repository variable | `NUKE_OCTOPUSURL` | The Octopus server |
 | **Environment** secret | `REPO_TOKEN` | A token that can change the default branch, retarget pull requests, merge branches and open pull requests |
 

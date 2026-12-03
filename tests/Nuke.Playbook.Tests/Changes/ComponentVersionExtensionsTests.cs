@@ -123,6 +123,7 @@ public class ComponentVersionExtensionsTests
         public string NativeName => this.Name;
         public string NativeFullName => this.Name;
         public required string FullyQualifiedName { get; init; }
+        public bool HasProjectSbom => false;
     }
 
     private sealed class FakeUnversioned : IUnversioned

@@ -44,6 +44,17 @@ public sealed class EntityFrameworkCliTests : IClassFixture<ScaffoldFixture>
     private static string[] Files(AbsolutePath folder) =>
         Directory.Exists(folder) ? Directory.GetFiles(folder, "*.cs").Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal).ToArray() : [];
 
+
+    [Theory]
+    [InlineData("Host=localhost;Port=5432;Database=Db;Username=postgres;Password=s3cret!", "s3cret!")]
+    [InlineData("Server=localhost,1433;Database=Db;User Id=sa;Password=s3cret!;TrustServerCertificate=True", "s3cret!")]
+    [InlineData("Server=localhost;Database=Db;User Id=sa;Pwd=s3cret!", "s3cret!")]
+    public void Redact_TakesThePasswordOutOfAConnectionString_AndKeepsTheRest(string connection, string password)
+    {
+        var redacted = EntityFrameworkCli.Redact(connection);
+
+        redacted.Should().NotContain(password).And.Contain("***").And.Contain("localhost").And.ContainEquivalentOf("database=Db");
+    }
     [Fact]
     public void Scaffold_WritesAnEntityPerTableAndTheContext()
     {

@@ -8,4 +8,5 @@ internal interface IDockerService
     void BuildAppImages();
     void PublishImages();
     void Promote();
+    void GenerateSboms();
 }

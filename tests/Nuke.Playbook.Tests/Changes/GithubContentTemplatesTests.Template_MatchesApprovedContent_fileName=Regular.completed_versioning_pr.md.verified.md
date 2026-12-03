@@ -10,5 +10,7 @@ Merge this, and the tag goes out. That's the story of this release cycle, closed
 
 {{OctopusReleases}}
 
+Merge this PR (not a squash) when you're ready.
+
 ---
 <sub>*No new code runs here. Just the last signature on a release that's already earned it.*</sub>

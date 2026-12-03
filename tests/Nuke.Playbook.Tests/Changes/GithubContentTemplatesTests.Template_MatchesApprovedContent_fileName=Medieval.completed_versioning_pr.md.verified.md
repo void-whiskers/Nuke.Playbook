@@ -12,5 +12,7 @@ Let the bells ring. Let the scribes record it. This is where the tale of this re
 
 {{OctopusReleases}}
 
+Merge this PR (not a squash), good sir or madam, whenst thou art ready.
+
 ---
 <sub>*Long live the release. The crown was earned, not given.*</sub>

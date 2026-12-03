@@ -98,6 +98,10 @@ public class OctopusValidationTests
 
         public Task CreateDeploymentsAsync(string buildInfoLink, GitRepository repository) => throw new NotSupportedException();
 
+        public Task PushSbomPackageAsync(string buildInfoLink, GitRepository repository) => throw new NotSupportedException();
+
+        public Task PromoteSbomPackageAsync(string buildInfoLink, GitRepository repository) => throw new NotSupportedException();
+
         public Task PromoteAsync(string buildInfoLink, GitRepository repository) => throw new NotSupportedException();
 
         public Task RefreshDeploymentsAsync() => throw new NotSupportedException();

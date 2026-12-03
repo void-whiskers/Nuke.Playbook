@@ -59,6 +59,9 @@ internal sealed partial class E2EFixture : IDisposable
     /// <summary>Whether the builds run as a build server's or as a developer's machine's - see <see cref="WarGameType"/>.</summary>
     public WarGameType Type { get; }
 
+    /// <summary>The name the build definition gives the software bill of materials package (IBuild.WithSbom), or null when it does not ask for them.</summary>
+    public string? SbomPackageId { get; set; }
+
     /// <summary>The isolated directory the build runs against.</summary>
     public AbsolutePath Root { get; }
 
@@ -192,7 +195,7 @@ internal sealed partial class E2EFixture : IDisposable
 
         try
         {
-            var exitCode = TestBuildRunner.Run<T>(this.Root, fileSystem: this.FileSystem, entry: entry, tone: this.Tone, overrides: (container, context) =>
+            var exitCode = TestBuildRunner.Run<T>(this.Root, fileSystem: this.FileSystem, entry: entry, tone: this.Tone, sbomPackageId: this.SbomPackageId, overrides: (container, context) =>
             {
                 container.RegisterInstance<IGitClient>(this.Git);
                 container.RegisterInstance<IGithubClient>(this.Github);

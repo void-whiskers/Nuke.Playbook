@@ -1,8 +1,10 @@
 using System.Diagnostics.CodeAnalysis;
+using System.IO.Abstractions;
 using Nuke.Playbook.Context;
 using Nuke.Playbook.Docker.Actions;
 using Nuke.Playbook.Docker.Cli;
 using Nuke.Playbook.Docker.DockerFile;
+using Nuke.Playbook.Sbom;
 using Nuke.Playbook.Versioning;
 using Serilog;
 
@@ -13,15 +15,17 @@ internal sealed class DockerService : IDockerService
 {
     private readonly IBuildContext _buildContext;
     private readonly IDockerCli _cli;
+    private readonly IFileSystem _fileSystem;
     private readonly ILocalBaseImageResolver _localBaseImageResolver;
     private readonly IDockerSettingsProvider _settingsProvider;
 
-    public DockerService(IBuildContext buildContext, IDockerCli cli, IDockerSettingsProvider settingsProvider, ILocalBaseImageResolver localBaseImageResolver)
+    public DockerService(IBuildContext buildContext, IDockerCli cli, IDockerSettingsProvider settingsProvider, ILocalBaseImageResolver localBaseImageResolver, IFileSystem fileSystem)
     {
         this._buildContext = buildContext;
         this._cli = cli;
         this._settingsProvider = settingsProvider;
         this._localBaseImageResolver = localBaseImageResolver;
+        this._fileSystem = fileSystem;
     }
 
     public void Login(string username, string token)
@@ -91,6 +95,46 @@ internal sealed class DockerService : IDockerService
 
         // an application image is rebuilt to push, so it builds from the same local base it was built against
         this._cli.BuildAndPush(allImages, action => this._localBaseImageResolver.Resolve((action as ApplicationImage)?.LocalBase));
+    }
+
+    // A release candidate's images: one this build changed was built and loaded here, one it did not is in the registry at the version it was released at.
+    public void GenerateSboms()
+    {
+        foreach (var item in this._buildContext.BuildItems.WithAction<DockerImage>())
+        {
+            var version = item.Version.VersionAtBuildTime;
+            foreach (var action in item.Actions)
+            {
+                var image = $"{action.FullyQualifiedName}:{version}";
+                if (!item.Version.HasChanged)
+                {
+                    this._cli.Pull(image);
+                }
+
+                this.ScanImage(action, image, version.ToString());
+            }
+        }
+    }
+
+    // the image is saved to a file next to the bill of materials, which is made from it, and the file is removed again: the scanner never talks to docker
+    private void ScanImage(DockerImage action, string image, string version)
+    {
+        var file = SbomFiles.For(this._buildContext.TempDir, SbomKind.Docker, action.NativeName);
+        this._fileSystem.Directory.CreateDirectory(file.Parent);
+        var archive = file.Parent / $"{file.NameWithoutExtension}.tar";
+        try
+        {
+            Log.Information("Making the software bill of materials of {image}", image);
+            this._cli.Save(image, archive);
+            this._cli.GenerateSbom(archive, file, action.FullyQualifiedName, version);
+        }
+        finally
+        {
+            if (this._fileSystem.File.Exists(archive))
+            {
+                this._fileSystem.File.Delete(archive);
+            }
+        }
     }
 
     public void Promote()

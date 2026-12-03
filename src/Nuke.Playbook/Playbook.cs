@@ -87,6 +87,7 @@ public class Playbook : NukeBuild, ICompile, IDeploy, ILint, IPackage, ITest
 
         // we may or may not package/deploy things in certain builds
         Targets.Voidable(this.Package);
+        Targets.Voidable(this.Sbom);
         Targets.Voidable(this.Deploy);
 
         base.OnBuildInitialized();
@@ -204,6 +205,16 @@ public class Playbook : NukeBuild, ICompile, IDeploy, ILint, IPackage, ITest
                 .OnlyWhenNotAVersioningPullRequest()
                 .WhenSkipped(DependencyBehavior.Skip);
 
+    // between packaging and publishing: the images are built and loaded by now, and the bills of materials are made from them, from the projects, and packed
+    public Target Sbom =>
+        _ =>
+            _.Unlisted()
+                .After(this.Package)
+                .Before(this.Publish)
+                .OnlyWhenHasSteps(this.Sbom, "software bill of materials")
+                .OnlyWhenNotAVersioningPullRequest()
+                .WhenSkipped(DependencyBehavior.Skip);
+
     public Target Publish =>
         _ =>
             _.Unlisted()
@@ -257,6 +268,7 @@ public class Playbook : NukeBuild, ICompile, IDeploy, ILint, IPackage, ITest
                 .DependsOn(this.Test)
                 .DependsOn(this.PostTest)
                 .DependsOn(this.Package)
+                .DependsOn(this.Sbom)
                 .DependsOn(this.Publish)
                 .DependsOn(this.Deploy)
                 .DependsOn(this.TearDown)

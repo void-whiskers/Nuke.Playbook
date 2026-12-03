@@ -16,6 +16,7 @@ public class BuildTests
 
         build.WithArt<TestGallery>().Should().BeSameAs(build);
         build.WithStaticVersioning().Should().BeSameAs(build);
+        build.WithSbom("Demo.sbom").Should().BeSameAs(build);
         build.WithRootDirectory((AbsolutePath)"/repo").Should().BeSameAs(build);
         build.WithFileSystem(new MockFileSystem()).Should().BeSameAs(build);
         build.WithTone(Tone.Regular).Should().BeSameAs(build);

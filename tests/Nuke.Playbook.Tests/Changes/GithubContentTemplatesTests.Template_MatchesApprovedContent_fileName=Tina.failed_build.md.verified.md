@@ -16,13 +16,13 @@ Then you're the reason this romance ended in tears. Go review the logs, sit with
 
 Running `nuke` in the root of your repository beforehand is, honestly, a healthier coping mechanism than writing fifteen pages about it - highly recommend.
 
-If this is a release PR (`release-x.x.x` => `main`), this heartbreak runs deeper than one build can carry alone - escalate to Will, we shouldn't have gotten here.
+If this is a release PR (`release-x.x.x` => `main`), this heartbreak runs deeper than one build can carry alone - escalate to the repo or org owner, we shouldn't have gotten here.
 
 #### If it wasn't your changes:
 
-Then you're free to grieve without guilt - go escalate to Will instead, it's his relationship to fix now, he built this whole ~~emotionally unavailable~~ pipeline.
+Then you're free to grieve without guilt - go escalate to the repo or org owner instead, it's their relationship to fix now, they built this whole ~~emotionally unavailable~~ pipeline.
 
-Also mention his shortcomings in a public channel. Closure is important.
+Also mention their shortcomings in a public channel. Closure is important.
 
 ---
 
