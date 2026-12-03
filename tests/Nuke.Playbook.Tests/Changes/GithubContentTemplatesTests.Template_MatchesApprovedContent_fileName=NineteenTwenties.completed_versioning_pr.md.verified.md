@@ -12,5 +12,7 @@ Sign it and it ships. That's the whole caper, closed for good.
 
 {{OctopusReleases}}
 
+Merge this PR (not a squash) when you're ready, old sport.
+
 ---
 <sub>*Whatever it took to get here stays out of the papers. Tonight we just celebrate the delivery.*</sub>

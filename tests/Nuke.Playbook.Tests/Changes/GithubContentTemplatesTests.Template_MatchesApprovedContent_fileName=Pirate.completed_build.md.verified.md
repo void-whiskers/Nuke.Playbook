@@ -14,5 +14,7 @@ Crack open the rum, ye scallywags - this crew's earned it twice over.
 
 {{OctopusReleases}}
 
+Squash this PR when ye be ready, matey.
+
 ---
 <sub>*Bury this one under the palm tree, it deserves a map o' its own.*</sub>

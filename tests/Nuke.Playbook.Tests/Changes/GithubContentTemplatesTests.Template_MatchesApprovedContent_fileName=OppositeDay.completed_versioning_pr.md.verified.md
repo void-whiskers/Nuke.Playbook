@@ -12,5 +12,7 @@ Merge it before it changes its mind. Don't make eye contact with the pipeline.
 
 {{OctopusReleases}}
 
+Merge this PR (not a squash) when you're ready. (Yes, really. Opposite Day makes an exception here.)
+
 ---
 <sub>*We remain deeply suspicious that this is the version that's actually going out the door.*</sub>

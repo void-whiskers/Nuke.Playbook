@@ -23,6 +23,7 @@ public sealed class FakeDotNetCli : IDotNetCli
 
     private readonly List<(AbsolutePath Solution, bool VerifyOnly)> _formats = [];
     private readonly List<AbsolutePath> _packs = [];
+    private readonly List<(AbsolutePath Project, AbsolutePath File, string Name, string Version, bool Application)> _sboms = [];
     private readonly List<(AbsolutePath Solution, AbsolutePath Project)> _projectsAddedToSolution = [];
     private readonly List<AbsolutePath> _publishes = [];
     private readonly List<AbsolutePath> _restores = [];
@@ -38,7 +39,13 @@ public sealed class FakeDotNetCli : IDotNetCli
     public IReadOnlyCollection<AbsolutePath> Publishes => this._publishes;
     public IReadOnlyCollection<AbsolutePath> Tests => this._tests;
     public IReadOnlyCollection<AbsolutePath> Packs => this._packs;
+
+    /// <summary>The software bills of materials asked for, each also written to its file as a minimal CycloneDX document.</summary>
+    public IReadOnlyCollection<(AbsolutePath Project, AbsolutePath File, string Name, string Version, bool Application)> Sboms => this._sboms;
     public IReadOnlyCollection<AbsolutePath> CoverageReports => this._coverageReports;
+
+    /// <summary>Thrown by <see cref="GenerateSbom"/> as the tool failing is.</summary>
+    public Exception? SbomException { get; set; }
 
     /// <summary>Thrown by <see cref="Test"/> after it has recorded the run, as a failing test run does.</summary>
     public Exception? TestException { get; set; }
@@ -136,6 +143,24 @@ public sealed class FakeDotNetCli : IDotNetCli
             using var file = System.IO.File.Create(outputDirectory / $"{id}.{version}.nupkg");
             package.CopyTo(file);
         }
+    }
+
+    public void GenerateSbom(AbsolutePath projectFile, AbsolutePath outputFile, string name, string version, bool application)
+    {
+        ArgumentNullException.ThrowIfNull(projectFile);
+        ArgumentNullException.ThrowIfNull(outputFile);
+        this._sboms.Add((projectFile, outputFile, name, version, application));
+        this._calls.Add("sbom");
+        FakeLog.Did("dotnet", $"sbom {name} {version}");
+
+        if (this.SbomException != null)
+        {
+            throw this.SbomException;
+        }
+
+        Directory.CreateDirectory(outputFile.Parent);
+        var bom = new { bomFormat = "CycloneDX", specVersion = "1.6", metadata = new { component = new { type = application ? "application" : "library", name, version } } };
+        System.IO.File.WriteAllText(outputFile, System.Text.Json.JsonSerializer.Serialize(bom));
     }
 
     public void GenerateCoverageReport(AbsolutePath reportsGlob, AbsolutePath targetDirectory, string tag)

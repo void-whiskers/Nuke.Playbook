@@ -12,11 +12,13 @@ using Nuke.Playbook.Context;
 using Nuke.Playbook.DotNet.Action;
 using Nuke.Playbook.DotNet.Cli;
 using Nuke.Playbook.DotNet.Files.Test;
+using Nuke.Playbook.DotNet.Meta;
 using Nuke.Playbook.File;
 using Nuke.Playbook.File.Embedded;
 using Nuke.Playbook.File.Registry;
 using Nuke.Playbook.Nuget;
 using Nuke.Playbook.Nuget.Cli;
+using Nuke.Playbook.Sbom;
 using Nuke.Playbook.Testing;
 using Nuke.Playbook.Versioning;
 using Serilog;
@@ -27,6 +29,9 @@ namespace Nuke.Playbook.DotNet.Internal;
 [SuppressMessage("Performance", "CA1812", Justification = "This class is instantiated via DI")]
 internal sealed class DotNetService : IDotNetService
 {
+    // the project files the CycloneDX tool reads: a database's .proj, say, is no .NET project, whatever it is made into
+    private static readonly string[] _sbomProjectExtensions = [".csproj", ".fsproj", ".vbproj"];
+
     private readonly IBuildContextMutator _buildContext;
     private readonly IDotNetCli _cli;
     private readonly IFileRegistry _fileRegistry;
@@ -191,6 +196,37 @@ internal sealed class DotNetService : IDotNetService
                 this._settings.DotnetTempDirectory / "integration-test/**/coverage.cobertura.xml",
                 this._settings.DotnetTempDirectory / "coverage" / "integration",
                 this._buildContext.BuildVersion.VersionAtBuildTime.ToString());
+        }
+    }
+
+    // The software bill of materials of each package and application this build makes. A bill is made from the project's restored dependencies, which a
+    // package does not hold, so it is made now, from the restored project, and collected with the rest into the SBOM package.
+    public void GenerateSbom(bool everything)
+    {
+        var tempDir = this._buildContext.TempDir;
+        // the ones this build changed, as they are the ones that are released; a local try-out (--localSbom) makes them for all, since a local build may have changed nothing
+        var items = everything ? this._buildContext.BuildItems : this._buildContext.BuildItems.OnlyChanged();
+        foreach (var item in items.WithAction<IBuildArtifact>())
+        {
+            var artifacts = item.Actions.Where(a => a.HasProjectSbom).ToArray();
+            if (artifacts.Length == 0)
+            {
+                continue;
+            }
+
+            var projectFile = item.GetProjectFile(this._fileSystem);
+            if (projectFile == null || !_sbomProjectExtensions.Contains(projectFile.Extension, StringComparer.OrdinalIgnoreCase))
+            {
+                Log.Debug("{item} has no .NET project (a .csproj, .fsproj or .vbproj), so there is nothing to make a software bill of materials from", item.Name);
+                continue;
+            }
+
+            foreach (var artifact in artifacts)
+            {
+                var file = SbomFiles.For(tempDir, SbomKind.DotNet, artifact.NativeName);
+                this._fileSystem.Directory.CreateDirectory(file.Parent);
+                this._cli.GenerateSbom(projectFile, file, artifact.NativeName, item.Version.VersionAtBuildTime.ToString(), artifact is IDeploymentArtifact);
+            }
         }
     }
 

@@ -6,19 +6,24 @@ Please settle them here
 
 Nobody else will
 Resolve these conflicts for you
-Do it yourself, then:
+A maintainer must
+
+One on the bypass list
+Merge the hotfix into `{{Release}}`
+Push it straight there
 
 ```
 git fetch origin
-git checkout {{Branch}}
-git merge origin/{{Release}}
+git checkout {{Release}}
+git pull --ff-only
+git merge --no-ff origin/{{Branch}}
 # fix the conflicts, commit, then
-git push
+git push origin {{Release}}
 ```
 
-Merge it with a merge commit
-Not a squash, so the hotfix
-Won't reach `{{Source}}` twice
+A merge commit, not a squash
+So the hotfix won't reach `{{Source}}` twice
+The push closes this PR
 
 ---
 <sub>opened by itself, once the hotfix was released</sub>

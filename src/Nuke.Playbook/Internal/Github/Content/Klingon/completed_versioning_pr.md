@@ -17,6 +17,8 @@ The warrior does not fight again today - it already won, in the last `-rc` campa
 
 {{OctopusReleases}}
 
+Qapla'! Merge this PR (not a squash) when you're ready, warrior.
+
 ---
 <sub>**tlhIngan maH!**</sub>
 <sub>*The name is earned, not built.*</sub>

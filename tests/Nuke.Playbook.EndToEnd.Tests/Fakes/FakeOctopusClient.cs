@@ -19,6 +19,7 @@ internal sealed class FakeOctopusClient : IOctopusClient
     private readonly Dictionary<string, EnvironmentResource> _environments = [];
     private readonly Dictionary<string, ProjectResource> _projects = [];
     private readonly Dictionary<string, List<ReleaseTemplatePackage>> _templates = [];
+    private int _projectsCreated;
     private int _deploymentCount;
     private int _releaseCount;
 
@@ -157,7 +158,7 @@ internal sealed class FakeOctopusClient : IOctopusClient
     [SuppressMessage("Globalization", "CA1308", Justification = "Octopus slugs are lower-case")]
     public FakeOctopusClient WithProject(string space, string name, params (string PackageId, string Action, string Reference)[] packages)
     {
-        var project = new ProjectResource { Id = $"Projects-{this._projects.Count + 1}", Name = name, Slug = name.ToLowerInvariant(), DeploymentProcessId = $"deploymentprocess-{name}" };
+        var project = new ProjectResource { Id = $"Projects-{++this._projectsCreated}", Name = name, Slug = name.ToLowerInvariant(), DeploymentProcessId = $"deploymentprocess-{name}" };
         this._projects[$"{space}/{name}"] = project;
         this._templates[project.Id] = packages.Select(p => new ReleaseTemplatePackage { PackageId = p.PackageId, ActionName = p.Action, PackageReferenceName = p.Reference, IsResolvable = !p.PackageId.Contains("#{", StringComparison.Ordinal) }).ToList();
         return this;

@@ -30,6 +30,12 @@ public interface IPluginContext
     AbsolutePath TempDir { get; }
     string Title { get; }
     bool StaticVersioning { get; }
+
+    /// <summary>The name of the package the software bills of materials are collected into, when the build definition asked for them (IBuild.WithSbom), otherwise null.</summary>
+    string? SbomPackageId { get; }
+
+    /// <summary>Whether the build definition asked for software bills of materials.</summary>
+    bool IncludeSbom { get; }
     Tone Tone { get; }
 
     /// <summary>

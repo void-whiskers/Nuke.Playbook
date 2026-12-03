@@ -2,17 +2,18 @@
 
 We shipped hotfix {{Version}} from `{{Source}}` whilst `{{Release}}` were still bein' built, and the two be tangled in conflicts the ship's cat can't sort.
 
-**No one else be fixin' these conflicts, so ye have to do it yerself**, and this pull request can't be merged till ye have.
+**No one else be fixin' these conflicts, save a repo or org maintainer on the bypass list o' the ruleset guardin' the release branches**: merge the hotfix into `{{Release}}` yerself and push the merge commit straight to it. Leave the merge button on this pull request be.
 
 ```
 git fetch origin
-git checkout {{Branch}}
-git merge origin/{{Release}}
+git checkout {{Release}}
+git pull --ff-only
+git merge --no-ff origin/{{Branch}}
 # fix the conflicts, commit, then
-git push
+git push origin {{Release}}
 ```
 
-**Untangle the conflicts in this pull request, then merge it with a merge commit, not a squash**, so the hotfix don't get hauled aboard twice when the release reaches `{{Source}}`.
+**Make it a merge commit, not a squash**, so the hotfix don't get hauled aboard twice when the release reaches `{{Source}}`. GitHub closes this pull request on its own once the push lands.
 
 ---
 <sub>*Opened by the ship itself once the hotfix had sailed.*</sub>

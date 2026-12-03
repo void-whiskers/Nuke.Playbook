@@ -14,5 +14,7 @@ Buy this rider a drink. Whole saloon's buying, actually - this one's on the hous
 
 {{OctopusReleases}}
 
+Squash this PR when yer ready, partner.
+
 ---
 <sub>*Somebody strike up the piano, we got ourselves a hero.*</sub>

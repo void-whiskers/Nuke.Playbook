@@ -309,11 +309,11 @@ public class ReleaseCycleEndToEndTests
         var github = scenario.Fixture.Github;
         github.CreateBranchCalls.Should().Equal([("hotfix-merge/1.1.1-into-release-1.2.0", "main", "repo-token")]);
         var pullRequest = github.CreatePullRequestCalls.Should().ContainSingle().Which;
-        pullRequest.Title.Should().Be("Automated: sync hotfix 1.1.1 to current release", "the pull request is merged with its title as the commit message");
+        pullRequest.Title.Should().Be("Automated: sync hotfix 1.1.1 to current release", "the title of the pull request is what its history shows");
         pullRequest.Head.Should().Be("hotfix-merge/1.1.1-into-release-1.2.0");
         pullRequest.Base.Should().Be("release-1.2.0");
         pullRequest.Token.Should().Be("repo-token", "a pull request opened with the build's own token would not start the checks it needs to merge");
-        pullRequest.Body.Should().Contain("merge commit").And.Contain("conflict").And.Contain("git merge origin/release-1.2.0").And.Contain("hotfix-merge/1.1.1-into-release-1.2.0");
+        pullRequest.Body.Should().Contain("merge commit").And.Contain("conflict").And.Contain("git merge --no-ff origin/hotfix-merge/1.1.1-into-release-1.2.0").And.Contain("git push origin release-1.2.0").And.Contain("bypass");
         github.ApproveCalls.Should().Equal([(pullRequest.Number, "ci-token")]);
     }
 

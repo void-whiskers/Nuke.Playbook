@@ -18,5 +18,7 @@
 
 {{OctopusReleases}}
 
+Squash this PR when you're ready... or don't. I'll be here. Uhhhh.
+
 ---
 <sub>*Ellipses intentional. Butts implied, never stated.*</sub>

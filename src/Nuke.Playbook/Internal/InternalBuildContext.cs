@@ -51,6 +51,8 @@ internal class InternalBuildContext : IBuildContext, IBuildContextMutator
     public AbsolutePath TempDir => this._pluginContext.TempDir;
     public string Title => this._pluginContext.Title;
     public bool StaticVersioning => this._pluginContext.StaticVersioning;
+    public string? SbomPackageId => this._pluginContext.SbomPackageId;
+    public bool IncludeSbom => this._pluginContext.IncludeSbom;
     public Tone Tone => this._pluginContext.Tone;
 
     public VersionSet BuildVersion => this._buildVersion ?? throw new InvalidOperationException("The build version has not been calculated yet.");
@@ -77,6 +79,7 @@ internal class InternalBuildContext : IBuildContext, IBuildContextMutator
     public IReadOnlyCollection<ProjectTestSummary> IntegrationTestSummaries { get; private set; } = [];
     public IReadOnlyCollection<DatabaseVerificationSummary> DatabaseVerificationSummaries { get; private set; } = [];
     public IReadOnlyCollection<OctopusReleaseSummary> OctopusReleaseSummaries { get; private set; } = [];
+    public string? SbomPackageVersion { get; private set; }
 
     public void SetBuildVersion(VersionSet version, BuildType buildType)
     {
@@ -118,6 +121,11 @@ internal class InternalBuildContext : IBuildContext, IBuildContextMutator
     public void SetOctopusReleaseSummaries(IReadOnlyCollection<OctopusReleaseSummary> summaries)
     {
         this.OctopusReleaseSummaries = summaries;
+    }
+
+    public void SetSbomPackageVersion(string? version)
+    {
+        this.SbomPackageVersion = version;
     }
 
     public void SetIntermediateBuildItems(ImmutableArray<BuildItem> buildItems)

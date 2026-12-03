@@ -208,7 +208,7 @@ internal sealed class OctopusClient : IOctopusClient, IPackageDownloader<Octopus
 
     public async Task<Stream> DownloadAsync(LibraryPromotion promotion)
     {
-        var space = (promotion.Artifact as DeploymentPackage)?.Space
+        var space = (promotion.Artifact as DeploymentPackage)?.Space ?? (promotion.Artifact as SbomDeploymentPackage)?.Space
                     ?? throw new InvalidOperationException($"'{promotion.Artifact.NativeFullName}' is not an Octopus deployment package, so it has no Octopus space to download from.");
         var repository = await this.GetSpaceRepositoryAsync(space).ConfigureAwait(false);
 

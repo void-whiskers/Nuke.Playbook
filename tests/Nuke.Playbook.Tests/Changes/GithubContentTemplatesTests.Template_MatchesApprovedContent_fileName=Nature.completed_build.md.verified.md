@@ -14,5 +14,7 @@ Watch it now, basking briefly in the glow of a green checkmark, before it inevit
 
 {{OctopusReleases}}
 
+When you're ready, squash this PR. The meadow will wait.
+
 ---
 <sub>*A rare and beautiful thing, this. Try not to disturb it by merging too quickly.*</sub>

@@ -20,6 +20,7 @@ A local build changes nothing outside your machine unless you opt in. Each of th
 | `--localDockerPush` | Building and pushing images | `DockerRegistry`, `DockerOrg`, `DockerUsername`, `DockerToken` |
 | `--localNugetPush` | Pushing packages to the feed | `NugetFeed`, `NugetToken` |
 | `--localOctopus` | Creating Octopus releases and deployments | `OctopusUrl`, `OctopusToken` |
+| `--localSbom` | Making software bills of materials, on whatever branch you are on (only for builds that ask for them with `WithSbom`; in CI they are only made for release candidates). The package is packed but not pushed unless `--localNugetPush` (or `--localOctopus` with Octopus) is also given | `docker` for the image bills, and the registry login for images this build did not change |
 
 Without a flag, the matching targets are skipped, and nothing reads the matching settings. A component that needs Docker (an executable, a database) is still planned, but its image is only
 named with the registry and org when a Docker target runs, so a local lint or compile on a machine without docker needs no registry.
@@ -61,6 +62,8 @@ In CI these switches are not needed: the plugins are on and their settings are r
 |---|---|---|
 | `NugetFeed` | `NUKE_NUGETFEED` | Feed URL packages are pushed to and promoted from |
 | `NugetToken` | `NUKE_NUGETTOKEN` | Token for the feed (secret) |
+| `SbomFeed` | `NUKE_SBOMFEED` | Feed URL the software bills of materials package is pushed to and promoted from. Required in CI (or with `--localNugetPush`) only when `WithSbom(...)` is used and the build has no Octopus plugin, which takes the package itself |
+| `SbomToken` | `NUKE_SBOMTOKEN` | Token for that feed (secret) |
 
 A missing feed or token does not fail the build; pushing and promotion say so and are skipped.
 

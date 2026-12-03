@@ -18,6 +18,7 @@ public class Build : IBuild
     private IArtGallery _gallery = ArtGallery.Default;
     private AbsolutePath? _rootDirectory;
     private bool _staticVersioning;
+    private string? _sbomPackageId;
     private Tone? _tone;
 
     private Build(string name)
@@ -35,6 +36,13 @@ public class Build : IBuild
     public IBuild WithStaticVersioning()
     {
         this._staticVersioning = true;
+        return this;
+    }
+
+    public IBuild WithSbom(string packageId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
+        this._sbomPackageId = packageId;
         return this;
     }
 
@@ -75,6 +83,7 @@ public class Build : IBuild
             Name = this._name,
             Gallery = this._gallery,
             StaticVersioning = this._staticVersioning,
+            SbomPackageId = this._sbomPackageId,
             RootDirectory = this._rootDirectory ?? NukeBuild.RootDirectory,
             FileSystem = this._fileSystem,
             Tone = this._tone,

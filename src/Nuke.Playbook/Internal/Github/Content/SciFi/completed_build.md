@@ -14,5 +14,7 @@ This is the kind of run they name space programs after. Somebody wake the direct
 
 {{OctopusReleases}}
 
+Squash this PR when you're ready. Standing by.
+
 ---
 <sub>*Cue the mission-control applause footage.*</sub>

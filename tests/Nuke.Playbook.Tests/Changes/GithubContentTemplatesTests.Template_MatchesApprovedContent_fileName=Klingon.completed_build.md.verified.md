@@ -19,6 +19,8 @@ This warrior's name will be sung in the great halls. No `luj` (failure) today - 
 
 {{OctopusReleases}}
 
+Qapla'! Squash this PR when you're ready, warrior.
+
 ---
 <sub>**tlhIngan maH!**</sub>
 <sub>*We are Klingon! Merge with honor.*</sub>

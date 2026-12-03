@@ -19,6 +19,12 @@ public interface IDotNetCli
 
     void Pack(IReadOnlyCollection<DotnetPack> projects, AbsolutePath outputDirectory, string configuration);
 
+    /// <summary>
+    /// Writes the CycloneDX software bill of materials of a restored project (its resolved dependencies) to <paramref name="outputFile"/>, named and versioned as the
+    /// package it goes into. Run with the CycloneDX tool from the repository's tool manifest.
+    /// </summary>
+    void GenerateSbom(AbsolutePath projectFile, AbsolutePath outputFile, string name, string version, bool application);
+
     void GenerateCoverageReport(AbsolutePath reportsGlob, AbsolutePath targetDirectory, string tag);
 
     void CreateSolution(AbsolutePath solutionPath);

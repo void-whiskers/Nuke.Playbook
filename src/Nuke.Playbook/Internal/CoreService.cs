@@ -18,6 +18,7 @@ using Nuke.Playbook.Internal.Github;
 using Nuke.Playbook.Internal.Github.Content;
 using Nuke.Playbook.Internal.Models;
 using Nuke.Playbook.Internal.Retry;
+using Nuke.Playbook.Sbom;
 using Nuke.Playbook.Versioning;
 using Octokit;
 using Serilog;
@@ -204,6 +205,7 @@ internal sealed class CoreService : ICoreService
                     })
                     .ToArray(),
             Releases = this._buildContext.OctopusReleaseSummaries.Where(s => s.Succeeded).ToArray(),
+            SbomPackageVersion = this.SbomPackageVersionToRecord(),
         };
 
         switch (this._buildContext.BuildType)
@@ -268,11 +270,21 @@ internal sealed class CoreService : ICoreService
             : art;
     }
 
+    // A release candidate is what makes the SBOM package, at its own build version, and records that version. The versioning pull request reads it from the
+    // candidate's tag and records it again in vnext, which the release reads; the release itself records nothing, as its package is promoted by then.
+    private string? SbomPackageVersionToRecord() => this._buildContext.BuildType switch
+    {
+        BuildType.ReleaseCandidate when this._buildContext.IncludeSbom => this._buildContext.BuildVersion.VersionAtBuildTime.ToString(),
+        BuildType.VersioningPullRequest => this._buildContext.SbomPackageVersion,
+        _ => null,
+    };
+
     // remove octopus info for releases
     private static BuildTagData WithoutOctopusInfo(BuildTagData buildData) =>
         new()
         {
-            Components = buildData.Components
+            Components = buildData.Components,
+            SbomPackageVersion = buildData.SbomPackageVersion
         };
 
     // when we are building an RC and we have passed we need to record the current rc package versions to a tag for the versioning pr to pick up.
@@ -326,6 +338,7 @@ internal sealed class CoreService : ICoreService
         {
             case GitHubCiHost githubActions:
                 await this.StepAsync($"Create the GitHub release {version}", () => this._githubClient.EnsureDraftReleaseAsync(githubActions.Repository, version, version, markdown, githubActions.Token)).ConfigureAwait(false);
+                await this.AttachSbomsAsync(githubActions, version).ConfigureAwait(false);
                 await this.HandOverToNextReleaseBranchAsync(githubActions.Repository).ConfigureAwait(false);
 
                 // a hotfix is released beside the release under development, which was cut before it: the fix has to reach that branch too
@@ -342,6 +355,33 @@ internal sealed class CoreService : ICoreService
         }
 
         await this.StepAsync("Remove the vnext tag, ready for the next release", () => this._gitClient.DeleteRemoteRef($"vnext-{version}")).ConfigureAwait(false);
+    }
+
+    // Every software bill of materials the build has by now (the .NET ones taken out of the promoted packages, the image ones made from the promoted images) is
+    // attached to the release while it is still a draft: a published release can be immutable, and then nothing can be added to it.
+    private async Task AttachSbomsAsync(GitHubCiHost github, string version)
+    {
+        foreach (var kind in new[] { SbomKind.DotNet, SbomKind.Docker })
+        {
+            var directory = SbomFiles.Directory(this._buildContext.TempDir, kind);
+            if (!this._fileSystem.Directory.Exists(directory))
+            {
+                continue;
+            }
+
+            foreach (var file in this._fileSystem.Directory.GetFiles(directory, "*.cdx.json").Order(StringComparer.Ordinal))
+            {
+                var name = this._fileSystem.Path.GetFileName(file);
+                await this.StepAsync($"Attach {name} to the GitHub release {version}", async () =>
+                {
+                    var stream = this._fileSystem.File.OpenRead(file);
+                    await using (stream.ConfigureAwait(false))
+                    {
+                        await this._githubClient.EnsureReleaseAssetAsync(github.Repository, version, name, stream, github.Token).ConfigureAwait(false);
+                    }
+                }).ConfigureAwait(false);
+            }
+        }
     }
 
     // A tag is never moved: one on origin that is on this commit is the work of an earlier run of this release, and one on another commit is not ours to touch.
@@ -540,7 +580,8 @@ internal sealed class CoreService : ICoreService
             case false:
                 throw new ReleaseWorkflowException(
                     $"{release} does not have everything that is on {target}: most likely a hotfix was released after {release} was cut and has not been merged into it. "
-                    + $"Merge {target} into {release} (when a hotfix conflicts, a pull request has been opened for it), then {thenDo}.");
+                    + $"Ask a repo or org owner (one on the bypass list of the ruleset that protects release branches) to make sure {release} is up to date. "
+                    + $"Merge {target} into {release} (when a hotfix conflicts, a pull request has been opened for it, with the steps), then {thenDo}.");
             case null:
                 throw new ReleaseWorkflowException(
                     $"Git could not compare {release} with {target}, so whether {release} has everything that is on {target} is not known. "
@@ -591,6 +632,8 @@ internal sealed class CoreService : ICoreService
                 return b.UpdateVersion(version);
             })
             .ToImmutableArray();
+
+        this._buildContext.SetSbomPackageVersion(buildData.SbomPackageVersion);
 
         if (buildData.Releases != null)
         {

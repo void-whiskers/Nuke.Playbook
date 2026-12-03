@@ -12,6 +12,7 @@ using Nuke.Playbook.File.Registry;
 using Nuke.Playbook.Internal.Github.Content;
 using Nuke.Playbook.Internal.Retry;
 using Nuke.Playbook.Meta.Internal;
+using Nuke.Playbook.Sbom;
 using Nuke.Playbook.Versioning;
 using Serilog;
 using SimpleInjector;
@@ -138,6 +139,7 @@ internal static class CoreBootLogic
         // IBuildContextMutator, which only exists from this point on. See IBase.Initialise's comment.
         container.RegisterInstance(TimeProvider.System);
         container.RegisterSingleton<IRetryPolicy, TransientRetryPolicy>();
+        container.Register<ISbomPackages, SbomPackages>();
         container.Register<ICoreService, CoreService>();
     }
 

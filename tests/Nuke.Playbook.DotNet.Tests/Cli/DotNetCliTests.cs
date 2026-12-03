@@ -1,6 +1,7 @@
 using System.IO;
 using System.Linq;
 using AwesomeAssertions;
+using Nuke.Common.IO;
 using Nuke.Common.Tooling;
 using Nuke.Playbook.DotNet.Action;
 using Nuke.Playbook.DotNet.Cli.Internal;
@@ -93,6 +94,29 @@ public class DotNetCliTests
         build.Should().Throw<ProcessException>("the build never restores, that is Restore's job");
     }
 
+
+    [Fact]
+    public void GenerateSbom_OfARestoredProject_WritesACycloneDxDocumentNamedAndVersionedAsAsked()
+    {
+        using var project = new DotNetProject();
+        this._cli.Restore(project.ProjectFile);
+        var output = (AbsolutePath)Path.Combine(project.Output.Parent, "sbom", "Lib.cdx.json");
+
+        this._cli.GenerateSbom(project.ProjectFile, output, "Lib", "1.2.3-rc.1", application: false);
+
+        using var document = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllText(output));
+        document.RootElement.GetProperty("bomFormat").GetString().Should().Be("CycloneDX");
+        document.RootElement.GetProperty("specVersion").GetString().Should().Be("1.6", "parsers that stop at 1.6 reject the newest the tool writes by default");
+        var component = document.RootElement.GetProperty("metadata").GetProperty("component");
+        component.GetProperty("name").GetString().Should().Be("Lib");
+        component.GetProperty("version").GetString().Should().Be("1.2.3-rc.1");
+        component.GetProperty("type").GetString().Should().Be("library");
+
+        // the tools are the list every version of the format has: the viewers in common use read nothing else
+        var tools = document.RootElement.GetProperty("metadata").GetProperty("tools");
+        tools.ValueKind.Should().Be(System.Text.Json.JsonValueKind.Array);
+        tools[0].GetProperty("name").GetString().Should().Contain("CycloneDX");
+    }
     [Fact]
     public void Pack_WritesThePackageAtTheProjectsVersionToTheOutputDirectory()
     {
@@ -159,6 +183,26 @@ public class DotNetCliTests
 
         System.IO.File.ReadAllText(project.Folder / "Class1.cs").Should().Contain("    public int Value;");
         this._cli.Format(project.SolutionFile, verifyOnly: true).Should().BeTrue();
+    }
+
+    // the formatter applies what it can and exits 0, saying only in its output that a naming violation cannot be fixed: the build must still not call that clean
+    [Fact]
+    public void Format_ApplyingFixes_ReportsAViolationWithNoAutomaticFixAsNotClean()
+    {
+        using var project = new DotNetProject("namespace Lib;\n\npublic class Class1\n{\n    private int value;\n}\n");
+        project.Write(
+            ".editorconfig",
+            "root = true\n\n[*.cs]\n"
+            + "dotnet_naming_symbols.private_fields.applicable_kinds = field\n"
+            + "dotnet_naming_symbols.private_fields.applicable_accessibilities = private\n"
+            + "dotnet_naming_style.underscore.required_prefix = _\n"
+            + "dotnet_naming_style.underscore.capitalization = camel_case\n"
+            + "dotnet_naming_rule.private_fields_underscore.symbols = private_fields\n"
+            + "dotnet_naming_rule.private_fields_underscore.style = underscore\n"
+            + "dotnet_naming_rule.private_fields_underscore.severity = warning\n");
+        this.RestoreAndBuild(project);
+
+        this._cli.Format(project.SolutionFile, verifyOnly: false).Should().BeFalse("a field named against the rule cannot be fixed by the formatter");
     }
 
     [Fact]

@@ -13,18 +13,28 @@ namespace Nuke.Playbook.EndToEnd.Tests.Fakes;
 internal sealed class FakePaketCli : IPaketCli
 {
     private readonly IFileSystem _fileSystem;
+    private readonly AbsolutePath _root;
     private readonly List<(string Id, string Version)> _produced = [];
 
-    public FakePaketCli(IFileSystem fileSystem)
+    public FakePaketCli(IFileSystem fileSystem, AbsolutePath root)
     {
         this._fileSystem = fileSystem;
+        this._root = root;
     }
 
     public List<(AbsolutePath PackageDirectory, string? Configuration, IReadOnlyDictionary<string, string> SpecificVersions)> Packs { get; } = [];
 
+    /// <summary>The paket templates there were when paket was last run, by the path of the template: they are removed again when the build ends.</summary>
+    public Dictionary<string, string> Templates { get; } = new(System.StringComparer.Ordinal);
+
     public void Pack(AbsolutePath packageDirectory, string? configuration, IReadOnlyDictionary<string, string> specificVersions)
     {
         this.Packs.Add((packageDirectory, configuration, specificVersions));
+        foreach (var template in this._fileSystem.Directory.EnumerateFiles(this._root, "paket.template", System.IO.SearchOption.AllDirectories))
+        {
+            this.Templates[template] = this._fileSystem.File.ReadAllText(template);
+        }
+
         FakeLog.Did("paket", $"pack to {packageDirectory.Name}{(string.IsNullOrEmpty(configuration) ? string.Empty : $" ({configuration})")}");
 
         this._fileSystem.Directory.CreateDirectory(packageDirectory);

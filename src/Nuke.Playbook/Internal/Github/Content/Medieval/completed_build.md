@@ -14,5 +14,7 @@ Knight them. Give them land. This is the stuff legends are carved into castle wa
 
 {{OctopusReleases}}
 
+Squash this PR, good sir or madam, whenst thou art ready.
+
 ---
 <sub>*A feast shall be held in this PR's honour. Bards are already composing the ballad.*</sub>

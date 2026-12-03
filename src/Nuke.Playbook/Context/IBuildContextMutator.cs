@@ -24,6 +24,7 @@ public interface IBuildContextMutator : IBuildContext
     void SetIntegrationTestSummaries(IReadOnlyCollection<ProjectTestSummary> summaries);
     void SetDatabaseVerificationSummaries(IReadOnlyCollection<DatabaseVerificationSummary> summaries);
     void SetOctopusReleaseSummaries(IReadOnlyCollection<OctopusReleaseSummary> summaries);
+    void SetSbomPackageVersion(string? version);
     void SetIntermediateBuildItems(ImmutableArray<BuildItem> buildItems);
     void SetBuildItemsCollection(ImmutableArray<VersionedBuildItem> buildItems);
 }

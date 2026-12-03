@@ -8,13 +8,13 @@ Then you're the one who handed the villain their weapon, hero. Go review the log
 
 You can run most of the battle locally by running `nuke` in the root of your repository - highly recommend a training montage before the next deployment.
 
-If this is a release PR (`release-x.x.x` => `main`), then this isn't a street-level scuffle - summon Will, we shouldn't have let the villain get this far.
+If this is a release PR (`release-x.x.x` => `main`), then this isn't a street-level scuffle - summon the repo or org owner, we shouldn't have let the villain get this far.
 
 #### If it wasn't your changes:
 
-Then you're cleared, civilian - go summon Will instead, it's his problem now, he built this whole ~~flimsy~~ suit of armour in the first place.
+Then you're cleared, civilian - go summon the repo or org owner instead, it's their problem now, they built this whole ~~flimsy~~ suit of armour in the first place.
 
-Also put out a press release about how badly he's doing at protecting this city. That'll teach him!
+Also put out a press release about how badly they're doing at protecting this city. That'll teach them!
 
 ---
 

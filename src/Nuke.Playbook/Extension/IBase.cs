@@ -125,6 +125,9 @@ public interface IBase : INukeBuild
     [Parameter("[Local only] Reset files at the end of local builds? (default: false)", Name = "keepFiles")]
     public bool KeepFilesOnDisk => this.TryGetValue<bool?>(() => this.KeepFilesOnDisk) ?? false;
 
+    [Parameter("[Local only] Make software bills of materials on local builds, of any branch? Only for builds that ask for them (WithSbom) (default: false)", Name = "localSbom")]
+    public bool LocalSbom => this.TryGetValue<bool?>(() => this.LocalSbom) ?? false;
+
     [Parameter("Repository Admin Token for swapping base branches around. Required in CI [env:NUKE_REPOTOKEN]")]
     public string RepoToken => this.TryGetValue<string?>(() => this.RepoToken) ?? throw new InvalidOperationException("NUKE_REPOTOKEN must be set in CI");
 
@@ -169,7 +172,7 @@ public interface IBase : INukeBuild
     internal static void Initialise(BuildInitOptions options)
     {
         _targetGraphState = new TargetGraphState();
-        _pluginContext = new PluginContext(options.RootDirectory, options.Name, options.StaticVersioning, options.FileSystem ?? new FileSystem(), options.Tone);
+        _pluginContext = new PluginContext(options.RootDirectory, options.Name, options.StaticVersioning, options.SbomPackageId, options.FileSystem ?? new FileSystem(), options.Tone);
         _gallery = options.Gallery;
         _additionalPlugins = options.AdditionalPlugins;
     }

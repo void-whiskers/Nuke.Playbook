@@ -16,6 +16,7 @@ internal sealed class BuildInitOptions
     public required string Name { get; init; }
     public required IArtGallery Gallery { get; init; }
     public required bool StaticVersioning { get; init; }
+    public required string? SbomPackageId { get; init; }
 
     public required AbsolutePath RootDirectory { get; init; }
 

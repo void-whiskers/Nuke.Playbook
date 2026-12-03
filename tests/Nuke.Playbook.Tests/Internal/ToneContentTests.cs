@@ -39,13 +39,15 @@ public class ToneContentTests
 
     [Theory]
     [MemberData(nameof(AllTones))]
-    public void EveryTonesHotfixMergeBody_NamesTheBranchesGivesTheCommandsToResolveItAndSaysToMergeWithAMergeCommit(Tone tone)
+    public void EveryTonesHotfixMergeBody_NamesTheBranchesGivesTheCommandsToResolveItAndSaysAMaintainerPushesAMergeCommit(Tone tone)
     {
         var body = PrCommentExtensions.ToHotfixMergeComment<GithubContent>("1.1.1", "release-1.2.0", "main", "hotfix-merge/1.1.1-into-release-1.2.0", tone);
 
         body.Should().Contain("1.1.1").And.Contain("release-1.2.0").And.Contain("main");
         body.Should().Contain("merge commit", "the point is to say how to merge it").And.Contain("conflict");
-        body.Should().Contain("git checkout hotfix-merge/1.1.1-into-release-1.2.0").And.Contain("git merge origin/release-1.2.0", "the reader has to resolve the conflicts, and is told how");
+        body.Should().Contain("bypass", "only someone who can push to the protected release branch can do it").And.Contain("maintainer");
+        body.Should().Contain("git checkout release-1.2.0").And.Contain("git merge --no-ff origin/hotfix-merge/1.1.1-into-release-1.2.0", "the reader has to resolve the conflicts, and is told how")
+            .And.Contain("git push origin release-1.2.0");
         body.Should().NotContain("{{", $"{tone}'s body has a placeholder that was not filled in");
     }
 }

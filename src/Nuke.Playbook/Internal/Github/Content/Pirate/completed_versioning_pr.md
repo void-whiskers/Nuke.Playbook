@@ -12,5 +12,7 @@ Raise the flag, mark the map. She sails under her real name from here.
 
 {{OctopusReleases}}
 
+Merge this PR (not a squash) when ye be ready, matey.
+
 ---
 <sub>*Every wreck along the way stays off the record. Only the flag that made it gets remembered.*</sub>

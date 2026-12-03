@@ -17,13 +17,13 @@ The Guide suggests reviewing the logs, in the manner of someone checking a locke
 
 Running `nuke` in the root of your repository beforehand is, statistically, a much better use of your time than reading Vogon poetry - highly recommended.
 
-If this is a release PR (`release-x.x.x` => `main`), this is rather more than a bureaucratic inconvenience - escalate to Will, we shouldn't have arrived here.
+If this is a release PR (`release-x.x.x` => `main`), this is rather more than a bureaucratic inconvenience - escalate to the repo or org owner, we shouldn't have arrived here.
 
 #### If it wasn't your changes:
 
-Then you are, technically, an innocent bystander in a universe that rarely bothers to distinguish - escalate to Will instead, it's his paperwork now, he built this whole ~~mostly harmless~~ contraption.
+Then you are, technically, an innocent bystander in a universe that rarely bothers to distinguish - escalate to the repo or org owner instead, it's their paperwork now, they built this whole ~~mostly harmless~~ contraption.
 
-Do also mention his shortcomings in a public channel. The Guide considers this mostly harmless.
+Do also mention their shortcomings in a public channel. The Guide considers this mostly harmless.
 
 ---
 

@@ -11,6 +11,7 @@ internal interface IDotNetService
     void Publish();
     void RunUnitTests(bool generateCoverageReport);
     void RunIntegrationTests(bool generateCoverageReport);
+    void GenerateSbom(bool everything);
     void NugetPack();
     void NugetPush(string? nugetFeed, string? nugetToken);
     Task PromoteAsync(string? nugetFeed, string? nugetToken);
