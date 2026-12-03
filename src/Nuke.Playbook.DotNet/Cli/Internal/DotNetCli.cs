@@ -22,29 +22,17 @@ internal sealed class DotNetCli : IDotNetCli
     // reports each of those as an error although nothing is wrong.
     public bool Format(AbsolutePath solutionPath, bool verifyOnly)
     {
-        var clean = true;
-        var output = new List<(OutputType Type, string Text)>();
-        var handler = (IProcess process) =>
+        if (!verifyOnly)
         {
-            clean &= process.ExitCode == 0;
-            return (object?)null;
-        };
-        void Collect(OutputType type, string text) => output.Add((type, text));
+            // Applying fixes exits 0 whatever is left: a rule with no automatic fix (a naming violation, for one: "Unable to fix IDE1006") is only
+            // mentioned in the output. Whether the code conforms is decided by checking it afterwards, as a build that only verifies does.
+            var applied = new List<(OutputType Type, string Text)>();
+            RunFormat(solutionPath, verify: false, applied);
+            Log.Debug("dotnet format applied what it could fix ({lines} lines of output)", applied.Count);
+        }
 
-        // Nothing is restored here: the solution is restored once beforehand (the formatter would restore each solution for each of its two passes).
-        // The arguments are an interpolated string so Nuke builds them (a plain string is passed as one argument), and the options are written
-        // out as text rather than interpolated: a raw ({value:r}) value is treated as a secret and shows as [REDACTED] in the build log. The solution
-        // comes straight after the subcommand - --severity takes several values, so a path after it would be read as one of them.
-        if (verifyOnly)
-        {
-            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity minimal --verify-no-changes", logger: Collect, exitHandler: handler);
-            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity minimal --verify-no-changes", logger: Collect, exitHandler: handler);
-        }
-        else
-        {
-            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity minimal", logger: Collect, exitHandler: handler);
-            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity minimal", logger: Collect, exitHandler: handler);
-        }
+        var output = new List<(OutputType Type, string Text)>();
+        var clean = RunFormat(solutionPath, verify: true, output);
 
         if (clean)
         {
@@ -70,6 +58,34 @@ internal sealed class DotNetCli : IDotNetCli
                     ProcessTasks.DefaultLogger(type, text);
                 }
             }
+        }
+
+        return clean;
+    }
+
+    // Nothing is restored here: the solution is restored once beforehand (the formatter would restore each solution for each of its two passes).
+    // The arguments are an interpolated string so Nuke builds them (a plain string is passed as one argument), and the options are written
+    // out as text rather than interpolated: a raw ({value:r}) value is treated as a secret and shows as [REDACTED] in the build log. The solution
+    // comes straight after the subcommand - --severity takes several values, so a path after it would be read as one of them.
+    private static bool RunFormat(AbsolutePath solutionPath, bool verify, List<(OutputType Type, string Text)> output)
+    {
+        var clean = true;
+        var handler = (IProcess process) =>
+        {
+            clean &= process.ExitCode == 0;
+            return (object?)null;
+        };
+        void Collect(OutputType type, string text) => output.Add((type, text));
+
+        if (verify)
+        {
+            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity minimal --verify-no-changes", logger: Collect, exitHandler: handler);
+            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity minimal --verify-no-changes", logger: Collect, exitHandler: handler);
+        }
+        else
+        {
+            DotNetTasks.DotNet($"format whitespace {solutionPath} --no-restore --verbosity minimal", logger: Collect, exitHandler: handler);
+            DotNetTasks.DotNet($"format style {solutionPath} --severity warn --no-restore --verbosity minimal", logger: Collect, exitHandler: handler);
         }
 
         return clean;
