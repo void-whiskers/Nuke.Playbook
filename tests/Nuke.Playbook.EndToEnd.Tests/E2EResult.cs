@@ -21,6 +21,9 @@ internal sealed record E2EResult(int ExitCode, string Log)
         .GroupBy(m => m.Groups["name"].Value, StringComparer.Ordinal)
         .ToDictionary(g => g.Key, g => g.Last().Groups["status"].Value, StringComparer.Ordinal);
 
+    /// <summary>The targets of the build's summary table in the order the build ran them.</summary>
+    public IReadOnlyList<string> TargetOrder { get; } = _targetRow.Matches(Log).Select(m => m.Groups["name"].Value).Distinct(StringComparer.Ordinal).ToArray();
+
     /// <summary>The kind of build Nuke worked out this was (<c>Branch</c>, <c>PullRequest</c>, <c>ReleaseCandidate</c>, <c>Release</c>...), or null when it did not get that far.</summary>
     public string? BuildType => _calculated.Match(this.Log) is { Success: true } match ? match.Groups["type"].Value : null;
 
