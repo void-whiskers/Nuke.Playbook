@@ -26,6 +26,8 @@ Here is what remains for the record:
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ---

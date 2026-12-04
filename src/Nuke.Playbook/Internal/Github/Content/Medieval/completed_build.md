@@ -12,6 +12,8 @@ Knight them. Give them land. This is the stuff legends are carved into castle wa
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Squash this PR, good sir or madam, whenst thou art ready.

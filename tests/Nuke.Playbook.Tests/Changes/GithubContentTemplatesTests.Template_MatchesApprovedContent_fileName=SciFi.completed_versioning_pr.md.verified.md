@@ -10,6 +10,8 @@ Cleared for tagging. Send it home.
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Merge this PR (not a squash) when you're ready. Standing by.

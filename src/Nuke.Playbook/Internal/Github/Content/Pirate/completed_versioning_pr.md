@@ -10,6 +10,8 @@ Raise the flag, mark the map. She sails under her real name from here.
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Merge this PR (not a squash) when ye be ready, matey.

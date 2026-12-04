@@ -12,6 +12,8 @@ Somebody get this build a statue in the town square. It's earned it.
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Squash this PR when you're ready. The city is counting on you.

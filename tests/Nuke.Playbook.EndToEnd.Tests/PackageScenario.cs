@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Nuke.Common.Utilities;
 using Nuke.Playbook.Context;
@@ -54,6 +55,9 @@ internal sealed class PackageScenario : IDisposable
     public FakePaketCli Paket { get; }
 
     public FakeNugetPushCli NugetPush { get; } = new();
+
+    /// <summary>The image scanners the build has, which a build gets by adding a scanner plugin.</summary>
+    public List<FakeDockerScanner> Scanners { get; } = [];
 
     public FakeOctopusClient Octopus { get; } = new();
 
@@ -161,6 +165,11 @@ internal sealed class PackageScenario : IDisposable
         {
             container.RegisterInstance<IDotNetCli>(this.DotNet);
             container.RegisterInstance<IDockerCli>(this.Docker);
+            foreach (var scanner in this.Scanners)
+            {
+                container.Collection.AppendInstance<Nuke.Playbook.Docker.Scanning.IDockerScanner>(scanner);
+            }
+
             container.RegisterInstance<IPaketCli>(this.Paket);
             if (this.FakeNugetPush)
             {

@@ -18,6 +18,8 @@ Bask in the green glow
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Squash it into one,

@@ -10,6 +10,8 @@ Let's get this signed off and close out the cycle properly.
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Next step: merge this PR (not a squash) when you're ready. Please circle back with any blockers.

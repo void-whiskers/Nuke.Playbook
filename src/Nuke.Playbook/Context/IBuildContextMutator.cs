@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using Nuke.Playbook.Changes;
 using Nuke.Playbook.Component;
 using Nuke.Playbook.Deployment;
+using Nuke.Playbook.Scanning;
 using Nuke.Playbook.Testing;
 using Nuke.Playbook.Versioning;
 
@@ -24,6 +25,7 @@ public interface IBuildContextMutator : IBuildContext
     void SetIntegrationTestSummaries(IReadOnlyCollection<ProjectTestSummary> summaries);
     void SetDatabaseVerificationSummaries(IReadOnlyCollection<DatabaseVerificationSummary> summaries);
     void SetOctopusReleaseSummaries(IReadOnlyCollection<OctopusReleaseSummary> summaries);
+    void SetImageScans(IReadOnlyCollection<ImageScanSummary> scans);
     void SetSbomPackageVersion(string? version);
     void SetIntermediateBuildItems(ImmutableArray<BuildItem> buildItems);
     void SetBuildItemsCollection(ImmutableArray<VersionedBuildItem> buildItems);

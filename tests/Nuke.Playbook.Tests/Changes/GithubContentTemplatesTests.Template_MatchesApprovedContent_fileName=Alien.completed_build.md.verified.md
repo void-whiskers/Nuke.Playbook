@@ -13,6 +13,8 @@
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ⟁ Squash this PR when you are ready. The signal will be received. ⟁

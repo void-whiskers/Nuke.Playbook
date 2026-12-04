@@ -11,6 +11,8 @@
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ⟁ Merge this PR (not a squash) when you are ready. The signal will be received. ⟁

@@ -12,6 +12,8 @@ Crack open the rum, ye scallywags - this crew's earned it twice over.
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Squash this PR when ye be ready, matey.

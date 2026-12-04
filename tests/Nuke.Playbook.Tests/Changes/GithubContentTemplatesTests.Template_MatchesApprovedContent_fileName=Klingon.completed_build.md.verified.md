@@ -17,6 +17,8 @@ This warrior's name will be sung in the great halls. No `luj` (failure) today - 
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Qapla'! Squash this PR when you're ready, warrior.

@@ -112,16 +112,13 @@ internal sealed class DockerCli : IDockerCli
     {
         ArgumentNullException.ThrowIfNull(archive);
         ArgumentNullException.ThrowIfNull(outputFile);
-        var folder = archive.Parent;
-        if (!string.Equals(folder, outputFile.Parent, StringComparison.Ordinal))
-        {
-            throw new ArgumentException("The image archive and the file made from it have to be in the same folder, which is what the scanner is given", nameof(outputFile));
-        }
 
-        // the scanner sees only the folder holding the archive, and reads the archive file there: a saved image, so no daemon is needed (or reachable)
-        var volume = $"{folder}:/work";
+        // the scanner sees the folder holding the archive (read only) and the folder it writes to, and reads the archive file there: a saved image, so no daemon is
+        // needed (or reachable)
+        var input = $"{archive.Parent}:/in:ro";
+        var output = $"{outputFile.Parent}:/out";
         // file entries are most of a scan (every file a package owns, with its digest), so they are left out; the packages are what a bill of materials is for
-        DockerTasks.Docker($"run --rm --volume {volume} --env SYFT_FILE_METADATA_SELECTION=none {SyftImage:r} docker-archive:/work/{archive.Name:r} --output cyclonedx-json@{SbomFiles.SpecVersion:r}=/work/{outputFile.Name:r} --source-name {name} --source-version {version}");
+        DockerTasks.Docker($"run --rm --volume {input} --volume {output} --env SYFT_FILE_METADATA_SELECTION=none {SyftImage:r} docker-archive:/in/{archive.Name:r} --output cyclonedx-json@{SbomFiles.SpecVersion:r}=/out/{outputFile.Name:r} --source-name {name} --source-version {version}");
 
         SbomFiles.Normalise(outputFile);
     }

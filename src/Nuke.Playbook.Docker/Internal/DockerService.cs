@@ -4,7 +4,9 @@ using Nuke.Playbook.Context;
 using Nuke.Playbook.Docker.Actions;
 using Nuke.Playbook.Docker.Cli;
 using Nuke.Playbook.Docker.DockerFile;
+using Nuke.Playbook.Docker.Scanning;
 using Nuke.Playbook.Sbom;
+using Nuke.Playbook.Scanning;
 using Nuke.Playbook.Versioning;
 using Serilog;
 
@@ -13,14 +15,25 @@ namespace Nuke.Playbook.Docker.Internal;
 [SuppressMessage("Performance", "CA1812", Justification = "This class is instantiated via DI")]
 internal sealed class DockerService : IDockerService
 {
-    private readonly IBuildContext _buildContext;
+    // how many of the worst findings of an image are listed in the build's output, which is a summary and not the report
+    private const int MostFindingsShown = 25;
+
+    private readonly IBuildContextMutator _buildContext;
     private readonly IDockerCli _cli;
     private readonly IFileSystem _fileSystem;
     private readonly ILocalBaseImageResolver _localBaseImageResolver;
     private readonly IDockerSettingsProvider _settingsProvider;
+    private readonly IImageArchives _archives;
+    private readonly IReadOnlyCollection<IDockerScanner> _scanners;
+    private readonly DockerScanSettings _scanSettings;
 
-    public DockerService(IBuildContext buildContext, IDockerCli cli, IDockerSettingsProvider settingsProvider, ILocalBaseImageResolver localBaseImageResolver, IFileSystem fileSystem)
+    public DockerService(
+        IBuildContextMutator buildContext, IDockerCli cli, IDockerSettingsProvider settingsProvider, ILocalBaseImageResolver localBaseImageResolver, IFileSystem fileSystem, IImageArchives archives,
+        IEnumerable<IDockerScanner> scanners, DockerScanSettings scanSettings)
     {
+        this._archives = archives;
+        this._scanners = scanners.ToArray();
+        this._scanSettings = scanSettings;
         this._buildContext = buildContext;
         this._cli = cli;
         this._settingsProvider = settingsProvider;
@@ -106,35 +119,84 @@ internal sealed class DockerService : IDockerService
             foreach (var action in item.Actions)
             {
                 var image = $"{action.FullyQualifiedName}:{version}";
-                if (!item.Version.HasChanged)
-                {
-                    this._cli.Pull(image);
-                }
+                var file = SbomFiles.For(this._buildContext.TempDir, SbomKind.Docker, action.NativeName);
+                this._fileSystem.Directory.CreateDirectory(file.Parent);
 
-                this.ScanImage(action, image, version.ToString());
+                Log.Information("Making the software bill of materials of {image}", image);
+                var archive = this._archives.Get(image, pullFirst: !item.Version.HasChanged);
+                this._cli.GenerateSbom(archive, file, action.FullyQualifiedName, version.ToString());
             }
         }
     }
 
-    // the image is saved to a file next to the bill of materials, which is made from it, and the file is removed again: the scanner never talks to docker
-    private void ScanImage(DockerImage action, string image, string version)
+    // The images this build made, before any of them is published: every scanner the build has looks at each one, and what they find is reported. The build
+    // only fails when it was told which severity does that, so a build that adds a scanner is not broken by the vulnerabilities already in its images.
+    public void ScanImages()
     {
-        var file = SbomFiles.For(this._buildContext.TempDir, SbomKind.Docker, action.NativeName);
-        this._fileSystem.Directory.CreateDirectory(file.Parent);
-        var archive = file.Parent / $"{file.NameWithoutExtension}.tar";
-        try
+        var results = new List<ScanResult>();
+        foreach (var item in this._buildContext.BuildItems.OnlyChanged().WithAction<DockerImage>())
         {
-            Log.Information("Making the software bill of materials of {image}", image);
-            this._cli.Save(image, archive);
-            this._cli.GenerateSbom(archive, file, action.FullyQualifiedName, version);
-        }
-        finally
-        {
-            if (this._fileSystem.File.Exists(archive))
+            var version = item.Version.VersionAtBuildTime;
+            foreach (var action in item.Actions)
             {
-                this._fileSystem.File.Delete(archive);
+                var image = $"{action.FullyQualifiedName}:{version}";
+                var archive = this._archives.Get(image, pullFirst: false);
+                foreach (var scanner in this._scanners)
+                {
+                    Log.Information("Scanning {image} with {scanner}", image, scanner.Name);
+                    var result = scanner.Scan(new ImageToScan(image, version.ToString(), archive));
+                    ReportScan(result);
+                    results.Add(result);
+                }
             }
         }
+
+        // set before a failure is thrown: a build that failed because of what was found says what in its comment
+        this._buildContext.SetImageScans(results.Select(ToSummary).ToArray());
+        FailForFindings(results, this._scanSettings.FailOn);
+    }
+
+    private static ImageScanSummary ToSummary(ScanResult result) =>
+        new()
+        {
+            Image = result.Image,
+            Scanner = result.Scanner,
+            Vulnerabilities = result.Findings.Select(f => new ImageVulnerability(f.Id, f.Severity.ToString(), f.Package, f.PackageVersion, f.FixedIn)).ToArray(),
+        };
+
+    private static void ReportScan(ScanResult result)
+    {
+        if (result.Findings.Count == 0)
+        {
+            Log.Information("{scanner} found no vulnerabilities in {image}", result.Scanner, result.Image);
+            return;
+        }
+
+        var counts = string.Join(", ", result.Findings.GroupBy(f => f.Severity).OrderByDescending(g => g.Key).Select(g => $"{g.Count()} {g.Key}"));
+        Log.Warning("{scanner} found {total} vulnerabilities in {image}: {counts}", result.Scanner, result.Findings.Count, result.Image, counts);
+        foreach (var finding in result.Findings.Where(f => f.Severity >= Severity.High).OrderByDescending(f => f.Severity).ThenBy(f => f.Id, StringComparer.Ordinal).Take(MostFindingsShown))
+        {
+            var fix = finding.FixedIn is null ? "no fix yet" : $"fixed in {finding.FixedIn}";
+            Log.Information("  {severity} {id} in {package} {version} ({fix})", finding.Severity, finding.Id, finding.Package, finding.PackageVersion, fix);
+        }
+    }
+
+    private static void FailForFindings(IReadOnlyCollection<ScanResult> results, Severity? failOn)
+    {
+        if (failOn is not { } threshold)
+        {
+            return;
+        }
+
+        var failed = results.Where(r => r.Count(threshold) > 0).ToArray();
+        if (failed.Length == 0)
+        {
+            return;
+        }
+
+        var summary = string.Join("; ", failed.Select(r => $"{r.Count(threshold)} in {r.Image} ({r.Scanner})"));
+        throw new BuildConfigurationException(
+            $"Image scanning found vulnerabilities of {threshold} severity or worse: {summary}. Fix them, or raise DockerScanFailOn to let the build pass.");
     }
 
     public void Promote()
