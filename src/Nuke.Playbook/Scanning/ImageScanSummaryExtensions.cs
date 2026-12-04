@@ -13,8 +13,8 @@ internal static class ImageScanSummaryExtensions
 
     /// <summary>
     /// Renders a "#### {title}" heading and the result of every scan. When nothing was found anywhere it is a big tick and the images that were scanned. Otherwise
-    /// each image with findings has a heading with its counts and a table of the findings, the worst first (the vulnerability linking to its advisory), and the
-    /// images that are clean are listed with a tick. Empty (no heading either) when nothing was scanned.
+    /// it is a table with a row for each image and a column for each severity, with how many there are of it, and under it a collapsed section for each image that has
+    /// findings, with a table of them, the worst first (the vulnerability linking to its advisory). Empty (no heading either) when nothing was scanned.
     /// </summary>
     public static string ToMarkdown(this IReadOnlyCollection<ImageScanSummary> scans, string title)
     {
@@ -28,7 +28,7 @@ internal static class ImageScanSummaryExtensions
         sb.AppendLine(CultureInfo.InvariantCulture, $"{Markdown.SectionHeading} {title}");
         sb.AppendLine();
 
-        if (scans.All(s => s.Vulnerabilities.Count == 0 && s.Omitted == 0))
+        if (scans.All(IsClean))
         {
             sb.AppendLine("### ✅ No vulnerabilities found");
             sb.AppendLine();
@@ -36,27 +36,39 @@ internal static class ImageScanSummaryExtensions
             return sb.ToString().TrimEnd();
         }
 
-        foreach (var scan in scans.Where(s => s.Vulnerabilities.Count > 0 || s.Omitted > 0))
+        AppendSummary(sb, scans);
+        foreach (var scan in scans.Where(s => !IsClean(s)))
         {
             AppendImage(sb, scan);
-        }
-
-        foreach (var scan in scans.Where(s => s.Vulnerabilities.Count == 0 && s.Omitted == 0))
-        {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"✅ `{scan.Image}`: no vulnerabilities found by {scan.Scanner}");
-            sb.AppendLine();
         }
 
         return sb.ToString().TrimEnd();
     }
 
+    private static bool IsClean(ImageScanSummary scan) => scan.Vulnerabilities.Count == 0 && scan.Omitted == 0;
+
+    // one row for each image and a column for each severity, so how bad each image is can be read at a glance; the columns are the severities there are
+    private static void AppendSummary(StringBuilder sb, IReadOnlyCollection<ImageScanSummary> scans)
+    {
+        var severities = _severityOrder.Where(severity => !string.Equals(severity, "Unknown", StringComparison.Ordinal) || scans.Any(s => Counts(s).ContainsKey("Unknown"))).ToArray();
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| Image | {string.Join(" | ", severities)} |");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| --- |{string.Concat(severities.Select(_ => " ---: |"))}");
+        foreach (var scan in scans)
+        {
+            var counts = Counts(scan);
+            var cells = string.Join(" | ", severities.Select(severity => counts.TryGetValue(severity, out var count) && count > 0 ? count.ToString(CultureInfo.InvariantCulture) : "-"));
+            sb.AppendLine(CultureInfo.InvariantCulture, $"| {(IsClean(scan) ? "✅" : "⚠️")} `{scan.Image}` | {cells} |");
+        }
+
+        sb.AppendLine();
+    }
+
+    // an image's vulnerabilities, collapsed: the table of them is the busy part
     private static void AppendImage(StringBuilder sb, ImageScanSummary scan)
     {
-        var counts = string.Join(
-            ", ",
-            (scan.SeverityCounts ?? scan.Vulnerabilities.GroupBy(v => v.Severity, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase))
-            .OrderBy(c => Rank(c.Key)).Select(c => $"{c.Value} {c.Key.ToUpperInvariant()}"));
-        sb.AppendLine(CultureInfo.InvariantCulture, $"##### ⚠️ `{scan.Image}`: {counts} ({scan.Scanner})");
+        var counts = string.Join(", ", Counts(scan).OrderBy(c => Rank(c.Key)).Select(c => $"{c.Value} {c.Key.ToUpperInvariant()}"));
+        sb.AppendLine("<details>");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"<summary>⚠️ <code>{scan.Image}</code>: {counts} ({scan.Scanner})</summary>");
         sb.AppendLine();
         sb.AppendLine("| Severity | Vulnerability | Package | Fixed in |");
         sb.AppendLine("| --- | --- | --- | --- |");
@@ -74,7 +86,13 @@ internal static class ImageScanSummaryExtensions
         }
 
         sb.AppendLine();
+        sb.AppendLine("</details>");
+        sb.AppendLine();
     }
+
+    // how many there are of each severity: recorded when the list is only the worst of them, counted when it is all of them
+    private static Dictionary<string, int> Counts(ImageScanSummary scan) =>
+        new(scan.SeverityCounts ?? scan.Vulnerabilities.GroupBy(v => v.Severity, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
 
     internal static int Rank(string severity)
     {

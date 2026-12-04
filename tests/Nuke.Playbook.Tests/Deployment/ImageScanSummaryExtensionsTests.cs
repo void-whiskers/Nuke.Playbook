@@ -35,7 +35,7 @@ public class ImageScanSummaryExtensionsTests
                 new ImageVulnerability("GHSA-abcd-1234", "High", "Newtonsoft.Json", "12.0.1", "13.0.1")),
         }.ToMarkdown("Image Scanning");
 
-        markdown.Should().Contain("##### ⚠️ `ghcr.io/org/web:1.1.0-rc.1`: 1 CRITICAL, 1 HIGH, 1 LOW (Grype)");
+        markdown.Should().Contain("<summary>⚠️ <code>ghcr.io/org/web:1.1.0-rc.1</code>: 1 CRITICAL, 1 HIGH, 1 LOW (Grype)</summary>");
         markdown.Should().Contain("| 🟥 Critical | [CVE-2026-1](https://nvd.nist.gov/vuln/detail/CVE-2026-1) | openssl 3.0.1 | 3.0.2 |");
         markdown.Should().Contain("| 🟧 High | [GHSA-abcd-1234](https://github.com/advisories/GHSA-abcd-1234) | Newtonsoft.Json 12.0.1 | 13.0.1 |");
         markdown.Should().Contain("| 🟦 Low | [CVE-2026-2](https://nvd.nist.gov/vuln/detail/CVE-2026-2) | zlib 1.2.1 | - |");
@@ -49,7 +49,36 @@ public class ImageScanSummaryExtensionsTests
         var markdown = new[] { Clean("ghcr.io/org/api:1.1.0-rc.1"), Found("ghcr.io/org/web:1.1.0-rc.1", new ImageVulnerability("CVE-2026-1", "High", "openssl", "3.0.1", null)) }
             .ToMarkdown("Image Scanning");
 
-        markdown.Should().Contain("✅ `ghcr.io/org/api:1.1.0-rc.1`: no vulnerabilities found by Grype").And.NotContain("### ✅ No vulnerabilities found");
+        markdown.Should().Contain("| ✅ `ghcr.io/org/api:1.1.0-rc.1` | - | - | - | - | - |").And.NotContain("### ✅ No vulnerabilities found");
+        markdown.Should().NotContain("<code>ghcr.io/org/api", "a clean image has nothing to open");
+    }
+
+    [Fact]
+    public void ToMarkdown_StartsWithATableOfEveryImageAndHowManyOfEachSeverityItHas_ThenACollapsedSectionForEachImageWithFindings()
+    {
+        var markdown = new[]
+        {
+            Found("ghcr.io/org/web:1.1.0-rc.1", new ImageVulnerability("CVE-1", "Critical", "a", "1", null), new ImageVulnerability("CVE-2", "High", "b", "1", null), new ImageVulnerability("CVE-3", "High", "c", "1", null)),
+            Found("ghcr.io/org/api:1.1.0-rc.1", new ImageVulnerability("CVE-4", "Low", "d", "1", null)),
+        }.ToMarkdown("Image Scanning");
+
+        var lines = markdown.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        lines.Should().Contain("| Image | Critical | High | Medium | Low | Negligible |");
+        lines.Should().Contain("| ⚠️ `ghcr.io/org/web:1.1.0-rc.1` | 1 | 2 | - | - | - |");
+        lines.Should().Contain("| ⚠️ `ghcr.io/org/api:1.1.0-rc.1` | - | - | - | 1 | - |");
+        lines.Count(l => string.Equals(l, "<details>", StringComparison.Ordinal)).Should().Be(2, "one collapsed section for each image with findings");
+        markdown.Should().NotContain("<details open>");
+        markdown.IndexOf("| Image |", StringComparison.Ordinal).Should().BeLessThan(markdown.IndexOf("<details>", StringComparison.Ordinal), "the summary comes first");
+    }
+
+    [Fact]
+    public void ToMarkdown_HasAnUnknownColumnOnlyWhenSomethingHasAnUnknownSeverity()
+    {
+        var without = new[] { Found("a:1", new ImageVulnerability("CVE-1", "High", "a", "1", null)) }.ToMarkdown("Image Scanning");
+        var with = new[] { Found("a:1", new ImageVulnerability("X-1", "Unknown", "a", "1", null)) }.ToMarkdown("Image Scanning");
+
+        without.Should().NotContain("| Unknown |");
+        with.Should().Contain("| Negligible | Unknown |");
     }
 
     [Fact]
