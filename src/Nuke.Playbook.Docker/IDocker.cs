@@ -93,6 +93,8 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
     public Target DockerSbom =>
         _ =>
             _.Extends(this.Sbom)
+                // a target that extends a stage runs after that stage's own target, nothing more: the image has to be built before it is saved
+                .After(this.DockerBuildAppImages)
                 .After(this.DockerLogin)
                 .OnlyWhenSbomsAreMade(this)
                 .OnlyWhenAnyDockerImages()

@@ -89,6 +89,7 @@ public interface IDotNet : ILint, ITest, IPaket, IDocker, IPlaybookPlugin<IDotNe
     public Target DotNetSbom =>
         _ =>
             _.Extends(this.Sbom)
+                .After(this.DotNetRestore)
                 .OnlyWhenSbomsAreMade(this)
                 .OnlyWhenDotnetProjectsHaveASbom(this)
                 .ExecutesFromDi<IDotNetService>(s => s.GenerateSbom(everything: this.LocalSbom && !this.IsServerBuild));

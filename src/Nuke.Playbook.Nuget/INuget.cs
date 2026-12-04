@@ -36,6 +36,8 @@ public interface INuget : IPackage, IPlaybookPlugin<INuget>
     public Target NugetSbomPublish =>
         _ =>
             _.Extends(this.Publish)
+                // the package holds every bill of materials the Sbom stage makes
+                .After(this.Sbom)
                 .OnlyWhenSbomsAreMade(this)
                 .OnlyWhenNoSbomDestination(this)
                 .ExecutesFromDi<ISbomPackageService>(s => s.PackAndPush(this.SbomFeed, this.SbomToken, push: this.IsServerBuild || this.LocalNugetPush));
