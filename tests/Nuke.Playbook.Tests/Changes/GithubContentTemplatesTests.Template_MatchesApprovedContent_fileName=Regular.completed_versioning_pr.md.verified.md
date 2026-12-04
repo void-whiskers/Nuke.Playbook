@@ -8,6 +8,8 @@ Merge this, and the tag goes out. That's the story of this release cycle, closed
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Merge this PR (not a squash) when you're ready.

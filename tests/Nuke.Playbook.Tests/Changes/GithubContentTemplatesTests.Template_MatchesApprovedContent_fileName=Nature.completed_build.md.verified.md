@@ -12,6 +12,8 @@ Watch it now, basking briefly in the glow of a green checkmark, before it inevit
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 When you're ready, squash this PR. The meadow will wait.

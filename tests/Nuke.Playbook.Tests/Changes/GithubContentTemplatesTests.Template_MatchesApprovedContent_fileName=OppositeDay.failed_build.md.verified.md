@@ -26,6 +26,8 @@ Here's what we do know about your entirely predictable build:
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ---

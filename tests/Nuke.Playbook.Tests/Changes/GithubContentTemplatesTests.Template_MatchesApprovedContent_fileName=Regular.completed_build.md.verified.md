@@ -12,6 +12,8 @@ World hunger? Solved, probably, as a side effect. Global peace? Basically inevit
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Squash this PR when you're ready.

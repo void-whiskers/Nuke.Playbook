@@ -9,6 +9,7 @@ using Nuke.Playbook.Docker.Actions;
 using Nuke.Playbook.Docker.Cli;
 using Nuke.Playbook.Docker.DockerFile;
 using Nuke.Playbook.Docker.Internal;
+using Nuke.Playbook.Docker.Scanning;
 using Nuke.Playbook.TestHelpers;
 using Nuke.Playbook.TestHelpers.Fakes;
 using Nuke.Playbook.Versioning;
@@ -18,7 +19,7 @@ using Version = Nuke.Playbook.Versioning.Version;
 namespace Nuke.Playbook.Docker.Tests;
 
 // What the docker service decides - which images to build, in what order, which to promote - with the docker command line faked.
-public class DockerServiceTests
+public sealed class DockerServiceTests : IDisposable
 {
     private readonly FakeDockerCli _cli = new();
     private readonly FakeBuildContext _context = new();
@@ -26,7 +27,14 @@ public class DockerServiceTests
 
     private readonly MockFileSystem _fileSystem = new();
 
-    private DockerService Service() => new(this._context, this._cli, this._settings, new LocalBaseImageResolver(this._context), this._fileSystem);
+    private readonly ImageArchives _archives;
+
+    public DockerServiceTests() => this._archives = new ImageArchives(this._context, this._cli, this._fileSystem);
+
+    public void Dispose() => this._archives.Dispose();
+
+    private DockerService Service(IEnumerable<IDockerScanner>? scanners = null, Severity? failOn = null) =>
+        new(this._context, this._cli, this._settings, new LocalBaseImageResolver(this._context), this._fileSystem, this._archives, scanners ?? [], new DockerScanSettings(failOn));
 
     private static DockerArtifactName Name(string name) => new(name, $"{name}", $"registry/org/{name}", "org");
 
@@ -80,13 +88,76 @@ public class DockerServiceTests
 
 
     [Fact]
-    public void GenerateSboms_LeavesNoSavedImageBehind()
+    public void ScanImages_GivesEveryScannerEveryImageThisBuildChanged_FromOneSavedArchiveEach()
+    {
+        this.Items(App("web"), Base("runtime"), App("old", changed: false));
+        var first = new FakeScanner("one");
+        var second = new FakeScanner("two");
+
+        this.Service([first, second]).ScanImages();
+
+        first.Scanned.Should().Equal("registry/org/web:1.1.0-rc.1", "registry/org/runtime:1.1.0-rc.1");
+        second.Scanned.Should().Equal(first.Scanned);
+        this._cli.Calls.Should().Equal("save registry/org/web:1.1.0-rc.1", "save registry/org/runtime:1.1.0-rc.1");
+        first.Archives.Distinct().Should().HaveCount(2).And.OnlyContain(a => a.Name.EndsWith(".tar", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ScanImages_WithFindingsAndNoThreshold_ReportsThemAndPasses()
+    {
+        this.Items(App("web"));
+        var scanner = new FakeScanner("one", new ScanFinding("CVE-1", Severity.Critical, "openssl", "3.0", "3.1"));
+
+        var act = () => this.Service([scanner]).ScanImages();
+
+        act.Should().NotThrow("a build that adds a scanner is not broken by what is already in its images");
+    }
+
+    [Fact]
+    public void ScanImages_WithAThreshold_FailsWhenAFindingIsAtLeastThatSerious_NamingTheImageAndTheScanner()
+    {
+        this.Items(App("web"));
+        var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.Medium, "zlib", "1.2", null), new ScanFinding("CVE-2", Severity.High, "openssl", "3.0", "3.1"));
+
+        var act = () => this.Service([scanner], Severity.High).ScanImages();
+
+        act.Should().Throw<BuildConfigurationException>().Which.Message.Should().Contain("High").And.Contain("1 in registry/org/web:1.1.0-rc.1 (grype)").And.Contain("DockerScanFailOn");
+    }
+
+    [Fact]
+    public void ScanImages_GivesTheBuildWhatWasFound_ForThePullRequestComment_EvenWhenItThenFails()
+    {
+        this.Items(App("web"));
+        var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.Critical, "openssl", "3.0", "3.1"));
+
+        var act = () => this.Service([scanner], Severity.High).ScanImages();
+
+        act.Should().Throw<BuildConfigurationException>();
+        var scan = this._context.ImageScans.Should().ContainSingle().Which;
+        scan.Image.Should().Be("registry/org/web:1.1.0-rc.1");
+        scan.Scanner.Should().Be("grype");
+        scan.Vulnerabilities.Should().ContainSingle().Which.Should().Be(new Nuke.Playbook.Scanning.ImageVulnerability("CVE-1", "Critical", "openssl", "3.0", "3.1"));
+    }
+
+    [Fact]
+    public void ScanImages_OfCleanImages_GivesTheBuildScansWithNothingFound_SoTheCommentCanTickThem()
     {
         this.Items(App("web"));
 
-        this.Service().GenerateSboms();
+        this.Service([new FakeScanner("grype")]).ScanImages();
 
-        this._fileSystem.AllFiles.Should().NotContain(file => file.EndsWith(".tar", StringComparison.Ordinal));
+        this._context.ImageScans.Should().ContainSingle().Which.Vulnerabilities.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ScanImages_WithAThreshold_PassesWhenEveryFindingIsLessSerious()
+    {
+        this.Items(App("web"));
+        var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.Medium, "zlib", "1.2", null), new ScanFinding("CVE-3", Severity.Unknown, "x", "1", null));
+
+        var act = () => this.Service([scanner], Severity.High).ScanImages();
+
+        act.Should().NotThrow();
     }
 
     [Fact]
@@ -248,6 +319,30 @@ public class DockerServiceTests
             Org = "org",
             BuildTimeTags = ["sha-abc"],
         };
+    }
+
+    private sealed class FakeScanner : IDockerScanner
+    {
+        private readonly ScanFinding[] _findings;
+
+        public FakeScanner(string name, params ScanFinding[] findings)
+        {
+            this.Name = name;
+            this._findings = findings;
+        }
+
+        public string Name { get; }
+
+        public List<string> Scanned { get; } = [];
+
+        public List<AbsolutePath> Archives { get; } = [];
+
+        public ScanResult Scan(ImageToScan image)
+        {
+            this.Scanned.Add(image.Image);
+            this.Archives.Add(image.Archive);
+            return new ScanResult(this.Name, image.Image, this._findings);
+        }
     }
 
     private sealed class FakeDockerCli : IDockerCli

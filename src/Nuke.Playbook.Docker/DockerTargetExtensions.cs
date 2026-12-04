@@ -2,6 +2,7 @@ using Nuke.Common;
 using Nuke.Playbook.Component;
 using Nuke.Playbook.Context;
 using Nuke.Playbook.Docker.Actions;
+using Nuke.Playbook.Docker.Scanning;
 using Nuke.Playbook.Extension;
 using Nuke.Playbook.Versioning;
 
@@ -25,6 +26,15 @@ public static class DockerTargetExtensions
         ArgumentNullException.ThrowIfNull(targetDefinition);
         ArgumentNullException.ThrowIfNull(docker);
         return targetDefinition.OnlyWhenDynamic(() => docker.IsServerBuild || (docker.LocalDockerPush && docker.CanRunDockerLocally), "is running in CI, or locally with docker available (--localDockerPush)");
+    }
+
+    public static ITargetDefinition OnlyWhenImagesAreScanned(this ITargetDefinition targetDefinition, IDocker docker)
+    {
+        ArgumentNullException.ThrowIfNull(targetDefinition);
+        ArgumentNullException.ThrowIfNull(docker);
+        return targetDefinition.OnlyWhenDynamic(
+            () => IBase.Container.GetAllInstances<IDockerScanner>().Any() && (docker.IsServerBuild || docker.LocalDockerScan),
+            "has a scanner added to the build, and is running in CI or locally with --localDockerScan");
     }
 
     public static ITargetDefinition OnlyWhenChangedDockerImages(this ITargetDefinition targetDefinition)

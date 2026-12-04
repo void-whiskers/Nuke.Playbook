@@ -12,6 +12,8 @@ Nobody tell it how well it did. Don't jinx it. Just... quietly merge this before
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Squash this PR when you're ready. (Yes, really. Opposite Day makes an exception here.)

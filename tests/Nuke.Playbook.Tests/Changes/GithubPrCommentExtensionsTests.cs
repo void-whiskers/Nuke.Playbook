@@ -1,7 +1,9 @@
+using AwesomeAssertions;
 using Nuke.Playbook.Changes;
 using Nuke.Playbook.Deployment;
 using Nuke.Playbook.Internal.Github;
 using Nuke.Playbook.Internal.Github.Content;
+using Nuke.Playbook.Scanning;
 using Nuke.Playbook.Testing;
 
 namespace Nuke.Playbook.Tests.Changes;
@@ -338,6 +340,49 @@ public class GithubPrCommentExtensionsTests
         };
 
         return Verify(summary.ToPrComment<GithubContent>(isSucceeding: true, [], [], [], "[1.1.1-boop.42](https://example.com)", octopusReleases), "md");
+    }
+
+    [Fact]
+    public void Github_ToPrComment_WithNoImageScans_HasNoImageScanningSection()
+    {
+        var summary = new ReleaseNotesSummary { Notes = [], Components = [] };
+
+        var comment = summary.ToPrComment<GithubContent>(true, [], [], [], "1.1.0-rc.1", imageScans: []);
+
+        comment.Should().NotContain("Image Scanning").And.NotContain("{{");
+    }
+
+    [Fact]
+    public void Github_ToPrComment_WithACleanScan_HasATickInAnOpenImageScanningSection()
+    {
+        var summary = new ReleaseNotesSummary { Notes = [], Components = [] };
+        var scans = new[] { new ImageScanSummary { Image = "ghcr.io/org/web:1.1.0-rc.1", Scanner = "Grype" } };
+
+        var comment = summary.ToPrComment<GithubContent>(true, [], [], [], "1.1.0-rc.1", imageScans: scans);
+
+        comment.Should().Contain("<details open>\n<summary>✅ Image Scanning</summary>").And.Contain("### ✅ No vulnerabilities found").And.NotContain("{{");
+    }
+
+    [Fact]
+    public void Github_ToPrComment_WithFindings_ListsThemOnTheSuccessTemplate_AndOnTheFailureTemplateToo()
+    {
+        var summary = new ReleaseNotesSummary { Notes = [], Components = [] };
+        var scans = new[]
+        {
+            new ImageScanSummary
+            {
+                Image = "ghcr.io/org/web:1.1.0-rc.1",
+                Scanner = "Grype",
+                Vulnerabilities = [new ImageVulnerability("CVE-2026-1", "Critical", "openssl", "3.0.1", "3.0.2")],
+            },
+        };
+
+        foreach (var succeeding in new[] { true, false })
+        {
+            var comment = summary.ToPrComment<GithubContent>(succeeding, [], [], [], "1.1.0-rc.1", imageScans: scans);
+
+            comment.Should().Contain("<summary>⚠️ Image Scanning</summary>").And.Contain("[CVE-2026-1](https://nvd.nist.gov/vuln/detail/CVE-2026-1)").And.NotContain("{{");
+        }
     }
 
     [Fact]

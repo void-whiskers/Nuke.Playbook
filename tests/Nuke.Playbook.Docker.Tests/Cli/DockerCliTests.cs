@@ -104,8 +104,11 @@ public sealed class DockerCliTests : IDisposable
         var folder = Directory.CreateTempSubdirectory("sbom-test-").FullName;
         try
         {
-            var archive = (AbsolutePath)Path.Combine(folder, "image.tar");
-            var output = (AbsolutePath)Path.Combine(folder, "image.cdx.json");
+            // the archive and the file made from it are in different folders: the scanner is given the first read only, and writes to the second
+            var archive = (AbsolutePath)Path.Combine(folder, "images", "image.tar");
+            var output = (AbsolutePath)Path.Combine(folder, "sbom", "image.cdx.json");
+            Directory.CreateDirectory(archive.Parent);
+            Directory.CreateDirectory(output.Parent);
 
             this._cli.Save(this.Reference("1.2.3"), archive);
             this._cli.GenerateSbom(archive, output, this.Repository, "1.2.3");

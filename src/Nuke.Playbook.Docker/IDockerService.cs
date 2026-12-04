@@ -9,4 +9,5 @@ internal interface IDockerService
     void PublishImages();
     void Promote();
     void GenerateSboms();
+    void ScanImages();
 }

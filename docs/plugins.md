@@ -48,7 +48,14 @@ Logs in, builds base images then application images, pushes them and promotes ca
 | `DockerLogin` | Logs in (CI only, and only when there are docker images to build, push or promote; never for the versioning pull request). Fails in CI if docker is not available |
 | `DockerBuildBaseImages`, `DockerBuildAppImages` | Build the changed images (CI, or locally when docker is found); application images build on a changed local base |
 | `DockerPublishImages` | Pushes (CI, or `--localDockerPush`). Images are pushed with a provenance attestation (source, commit, builder) |
+| `DockerScan` | Scans the images the build changed for vulnerabilities, with every scanner the build has (see [Grype](#grype-igrype)). It runs after the images are built and before any is pushed: in CI always, locally with `--localDockerScan`. What is found is reported in the build's output and in the pull request comment, and it fails the build when `DockerScanFailOn` says which severity does |
 | `DockerPromote` | Gives a candidate image its release tags in the registry: the release version, the package's `tags`, the `DockerTags`, `latest` and, for a database, `current-schema`. Nothing is rebuilt or pulled, so the release is the candidate's image, attestation included |
+
+## Grype: `IGrype`
+
+A scanner for `DockerScan`, in its own package `Nuke.Playbook.Docker.Grype`. Implement `IGrype` (it includes `IDocker`) on the build to scan the images. Grype runs from its official image, pinned to a version and digest in Playbook, over the
+image saved as an archive (the same file the bill of materials is made from), so the docker daemon is never given to it. Its vulnerability database is a large download, kept in the docker volume `nuke-playbook-grype-db` so a machine only
+fetches it when it is out of date. Another scanner is another package that adds an `IDockerScanner`.
 
 ## SQL: `ISqlServer`, `IPostgres` (both build on `ISql`)
 

@@ -24,6 +24,8 @@ Here's what we recovered from the wreckage:
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ---

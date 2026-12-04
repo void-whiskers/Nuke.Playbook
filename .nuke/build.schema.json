@@ -38,6 +38,7 @@
         "DockerPromote",
         "DockerPublishImages",
         "DockerSbom",
+        "DockerScan",
         "DotNetApplyVersioning",
         "DotNetCompile",
         "DotNetCreateSolutions",
@@ -172,6 +173,10 @@
           "type": "string",
           "description": "Docker registry that will be pushed to. Must be lowercase! e.g ghcr.io/org. Required in CI or with --localDockerPush or locally when docker is available [env:NUKE_DOCKERREGISTRY]"
         },
+        "dockerScanFailOn": {
+          "type": "string",
+          "description": "The least serious vulnerability, found in an image by a scanner, that fails the build: negligible, low, medium, high or critical. Without it what is found is only reported [env:NUKE_DOCKERSCANFAILON]"
+        },
         "DockerTags": {
           "type": "array",
           "description": "Additional Docker tags to add to any pushed images, comma seperated. Optional in CI or with --localDockerPush or locally when docker is available [env: NUKE_DOCKERTAGS]",
@@ -199,6 +204,10 @@
         "LocalDockerPush": {
           "type": "boolean",
           "description": "[Local Only] Enable docker push locally?"
+        },
+        "localDockerScan": {
+          "type": "boolean",
+          "description": "[Local only] Scan docker images for vulnerabilities locally? Only for a build that has a scanner added, which scans in CI always (default: false)"
         },
         "LocalNugetPush": {
           "type": "boolean",

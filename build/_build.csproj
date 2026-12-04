@@ -12,8 +12,9 @@
   <ItemGroup>
     <PackageReference Include="Nuke.Common" Version="9.0.4" />
   </ItemGroup>
-  <ItemGroup>    
+  <ItemGroup>
     <ProjectReference Include="..\src\Nuke.Playbook.Docker\Nuke.Playbook.Docker.csproj" />
+    <ProjectReference Include="..\src\Nuke.Playbook.Docker.Grype\Nuke.Playbook.Docker.Grype.csproj" />
     <ProjectReference Include="..\src\Nuke.Playbook.DotNet.EntityFramework\Nuke.Playbook.DotNet.EntityFramework.csproj" />
     <ProjectReference Include="..\src\Nuke.Playbook.DotNet\Nuke.Playbook.DotNet.csproj" />
     <ProjectReference Include="..\src\Nuke.Playbook.Octopus\Nuke.Playbook.Octopus.csproj" />

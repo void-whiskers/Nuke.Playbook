@@ -32,6 +32,8 @@ What we know of the breakup:
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ---

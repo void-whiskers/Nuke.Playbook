@@ -33,6 +33,8 @@ Here is what remains of the plans, post-demolition:
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ---

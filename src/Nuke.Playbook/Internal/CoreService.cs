@@ -173,7 +173,8 @@ internal sealed class CoreService : ICoreService
                         buildNumberLink,
                         this._buildContext.OctopusReleaseSummaries,
                         this._buildContext.Tone,
-                        this._buildContext.BuildType);
+                        this._buildContext.BuildType,
+                        this._buildContext.ImageScans);
 
                     await this._githubClient.UpsertPrCommentAsync(githubActions.Repository, prNumber, commentBody, githubActions.Token).ConfigureAwait(false);
                     break;
@@ -205,6 +206,7 @@ internal sealed class CoreService : ICoreService
                     })
                     .ToArray(),
             Releases = this._buildContext.OctopusReleaseSummaries.Where(s => s.Succeeded).ToArray(),
+            ImageScans = this._buildContext.ImageScans.Count == 0 ? null : this._buildContext.ImageScans.Select(s => s.ForRecord()).ToArray(),
             SbomPackageVersion = this.SbomPackageVersionToRecord(),
         };
 
@@ -634,6 +636,12 @@ internal sealed class CoreService : ICoreService
             .ToImmutableArray();
 
         this._buildContext.SetSbomPackageVersion(buildData.SbomPackageVersion);
+
+        if (buildData.ImageScans != null)
+        {
+            Log.Information("Read the image scans of {images} images from tag information", buildData.ImageScans.Count);
+            this._buildContext.SetImageScans(buildData.ImageScans);
+        }
 
         if (buildData.Releases != null)
         {

@@ -5,6 +5,7 @@ using Nuke.Playbook.Context;
 using Nuke.Playbook.Docker.Cli;
 using Nuke.Playbook.Docker.Cli.Internal;
 using Nuke.Playbook.Docker.Internal;
+using Nuke.Playbook.Docker.Scanning;
 using Nuke.Playbook.Extension;
 using Serilog;
 using SimpleInjector;
@@ -35,6 +36,13 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
 #pragma warning disable CA1819
     public string[] DockerTags => this.TryGetValue<string[]?>(() => this.DockerTags) ?? [];
 #pragma warning restore CA1819
+
+    [Parameter("[Local only] Scan docker images for vulnerabilities locally? Only for a build that has a scanner added, which scans in CI always (default: false)", Name = "localDockerScan")]
+    public bool LocalDockerScan => this.TryGetValue<bool?>(() => this.LocalDockerScan) ?? false;
+
+    [Parameter("The least serious vulnerability, found in an image by a scanner, that fails the build: negligible, low, medium, high or critical. Without it what is found is only reported [env:NUKE_DOCKERSCANFAILON]",
+        Name = "dockerScanFailOn")]
+    public string? DockerScanFailOn => this.TryGetValue<string?>(() => this.DockerScanFailOn);
 
     /// <summary>Whether docker is installed and its daemon answers on this machine. Asked once per build.</summary>
     public bool DockerAvailable => DockerAvailability.IsAvailable;
@@ -103,6 +111,22 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
                 {
                     this.RequireDockerInCi();
                     s.GenerateSboms();
+                });
+
+    // The images are scanned once they are built and before any is pushed. A scanner is a plugin of its own: a build with none has no scan, and CI always scans
+    // with the scanners a build has, where a local build only does with --localDockerScan.
+    public Target DockerScan =>
+        _ =>
+            _.Extends(this.Sbom)
+                .After(this.DockerBuildAppImages)
+                .Before(this.DockerPublishImages)
+                .OnlyWhenChangedDockerImages()
+                .OnlyWhenImagesAreScanned(this)
+                .OnlyWhenDockerCanRun(this)
+                .ExecutesFromDi<IDockerService>(s =>
+                {
+                    this.RequireDockerInCi();
+                    s.ScanImages();
                 });
 
     public Target DockerPublishImages =>
@@ -181,6 +205,10 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
 
         container.Register<IDockerCli, DockerCli>();
         container.Register<ILocalBaseImageResolver, LocalBaseImageResolver>();
+        container.RegisterSingleton<IImageArchives, ImageArchives>();
+        container.RegisterInstance(DockerScanSettings.From(this.DockerScanFailOn));
+        // the scanners are plugins of their own, which add themselves to this
+        container.Collection.Register<IDockerScanner>(Type.EmptyTypes);
         container.Register<IDockerService, DockerService>();
         container.Collection.Append<IBuildComponent, DockerComponent>();
 
