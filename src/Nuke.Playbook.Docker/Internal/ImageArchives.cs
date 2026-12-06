@@ -49,6 +49,22 @@ internal sealed class ImageArchives : IImageArchives, IDisposable
         return archive;
     }
 
+    public void Release(string image)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(image);
+
+        if (!this._saved.Remove(image, out var archive))
+        {
+            return;
+        }
+
+        this._files.Remove(archive);
+        if (this._fileSystem.File.Exists(archive))
+        {
+            this._fileSystem.File.Delete(archive);
+        }
+    }
+
     // the build ends with the container being disposed, so the archives go whether it passed or failed
     public void Dispose()
     {
@@ -67,10 +83,13 @@ internal sealed class ImageArchives : IImageArchives, IDisposable
         this._saved.Clear();
     }
 
-    // an image reference is registry/org/name:tag, which is not a file name
+    // an image reference is registry/org/name:tag, which is not a file name. The characters that cannot be in one become _, which on its own would give
+    // registry/org/a_b:1.0 and registry/org/a/b:1.0 the same file, so a short hash of the whole reference is part of the name
     private static string FileName(string image)
     {
         var invalid = System.IO.Path.GetInvalidFileNameChars().Concat(['/', '\\', ':']).ToHashSet();
-        return $"{string.Concat(image.Select(c => invalid.Contains(c) ? '_' : c))}.tar";
+        var readable = string.Concat(image.Select(c => invalid.Contains(c) ? '_' : c));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(image)))[..8];
+        return $"{readable}-{hash}.tar";
     }
 }

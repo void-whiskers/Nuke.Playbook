@@ -98,15 +98,26 @@ internal sealed class GitClient : IGitClient
             .Select(parts => new GitCommit(parts[0], parts[1]))
             .ToArray();
 
+    // The message is given to git as a file, not as an argument: an argument can be at most 128 KiB on Linux (and the whole command line 32 KiB on Windows), and the
+    // messages of the tags are JSON that grows with what a build made (components, Octopus releases, scans). The message is kept exactly as it is, line for line.
     public void CreateTag(string name, string message, string? target = null)
     {
-        if (target is null)
+        var file = (AbsolutePath)System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"nuke-playbook-tag-{Guid.NewGuid():N}.txt");
+        file.WriteAllText(message);
+        try
         {
-            GitTasks.Git($"tag -fa {name} -m {message}", workingDirectory: this._workingDirectory, logInvocation: false, logOutput: false);
+            if (target is null)
+            {
+                GitTasks.Git($"tag -fa {name} --cleanup=verbatim -F {file}", workingDirectory: this._workingDirectory, logInvocation: false, logOutput: false);
+            }
+            else
+            {
+                GitTasks.Git($"tag -fa {name} {target} --cleanup=verbatim -F {file}", workingDirectory: this._workingDirectory, logInvocation: false, logOutput: false);
+            }
         }
-        else
+        finally
         {
-            GitTasks.Git($"tag -fa {name} {target} -m {message}", workingDirectory: this._workingDirectory, logInvocation: false, logOutput: false);
+            file.DeleteFile();
         }
     }
 

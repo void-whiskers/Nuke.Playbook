@@ -72,6 +72,12 @@ public interface IGithubClient
     /// <summary>Approves a pull request as the owner of the token.</summary>
     Task ApprovePullRequestAsync(string fullRepo, int prNumber, string gitHubToken);
 
+    /// <summary>The commit at the head of a pull request, which is where its checks are shown (a build of the pull request is of a merge of it, which is not).</summary>
+    Task<string> GetPullRequestHeadCommitAsync(string fullRepo, int prNumber, string gitHubToken);
+
+    /// <summary>Makes a completed check run on a commit, and returns the address of its page. The token needs permission to write checks.</summary>
+    Task<string> CreateCheckRunAsync(string fullRepo, string commit, string name, string title, string summary, string text, CheckRunConclusion conclusion, string gitHubToken);
+
     /// <summary>One comment per PR - updates the existing marked comment in place if found, otherwise creates one.</summary>
     Task UpsertPrCommentAsync(string fullRepo, int prNumber, string body, string gitHubToken);
 }

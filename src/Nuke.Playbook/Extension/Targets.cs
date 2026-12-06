@@ -96,9 +96,16 @@ public static class Targets
         ArgumentNullException.ThrowIfNull(targetDefinition);
         ArgumentNullException.ThrowIfNull(build);
         return targetDefinition.OnlyWhenDynamic(
-            () => IBase.Container.GetInstance<IBuildContext>() is { IncludeSbom: true } context
-                  && (build.IsServerBuild ? context.IsBuildType(BuildType.ReleaseCandidate) : build.LocalSbom),
+            () => SbomsAreMade(build),
             "software bills of materials are on (WithSbom), and this is a release candidate build in CI or a local build with --localSbom");
+    }
+
+    /// <summary>Whether this build makes software bills of materials: see <see cref="OnlyWhenSbomsAreMade"/>.</summary>
+    public static bool SbomsAreMade(IBase build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        return IBase.Container.GetInstance<IBuildContext>() is { IncludeSbom: true } context
+               && (build.IsServerBuild ? context.IsBuildType(BuildType.ReleaseCandidate) : build.LocalSbom);
     }
 
     /// <summary>The bills of materials of what a release made are attached to it, when the build definition asked for them (IBuild.WithSbom).</summary>

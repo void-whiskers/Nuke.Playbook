@@ -28,6 +28,7 @@ public sealed class FakeGithubClient : IGithubClient
     private readonly List<(int Number, string Head, string Base, string Title, string Body, string Token)> _createPullRequestCalls = [];
     private readonly List<(int Number, string Token)> _approveCalls = [];
     private readonly List<(int PrNumber, string Body)> _upsertCommentCalls = [];
+    private readonly List<(string Commit, string Name, string Title, string Summary, string Text, CheckRunConclusion Conclusion)> _checkRuns = [];
     public IReadOnlySet<string> PrReferencedIssues { get; set; } = new HashSet<string>(StringComparer.Ordinal);
     public IReadOnlySet<string> PrLabels { get; set; } = new HashSet<string>(StringComparer.Ordinal);
 
@@ -235,6 +236,29 @@ public sealed class FakeGithubClient : IGithubClient
         this._approveCalls.Add((prNumber, gitHubToken));
         FakeLog.Did("github", $"approve pull request {prNumber}");
         return Task.CompletedTask;
+    }
+
+    /// <summary>The commit a pull request is at, as <see cref="GetPullRequestHeadCommitAsync"/> says (the same for every pull request).</summary>
+    public string PullRequestHeadCommit { get; set; } = "0123456789abcdef0123456789abcdef01234567";
+
+    /// <summary>The check runs made: the commit, the name, the title, the summary, the text and how it ended.</summary>
+    public IReadOnlyCollection<(string Commit, string Name, string Title, string Summary, string Text, CheckRunConclusion Conclusion)> CheckRuns => this._checkRuns;
+
+    /// <summary>When set, making a check run fails with it (a token that may not write checks).</summary>
+    public Exception? CheckRunFailure { get; set; }
+
+    public Task<string> GetPullRequestHeadCommitAsync(string fullRepo, int prNumber, string gitHubToken) => Task.FromResult(this.PullRequestHeadCommit);
+
+    public Task<string> CreateCheckRunAsync(string fullRepo, string commit, string name, string title, string summary, string text, CheckRunConclusion conclusion, string gitHubToken)
+    {
+        if (this.CheckRunFailure != null)
+        {
+            return Task.FromException<string>(this.CheckRunFailure);
+        }
+
+        this._checkRuns.Add((commit, name, title, summary, text, conclusion));
+        FakeLog.Did("github", $"check run {name}");
+        return Task.FromResult($"https://github.com/{fullRepo}/runs/{this._checkRuns.Count}");
     }
 
     public Task UpsertPrCommentAsync(string fullRepo, int prNumber, string body, string gitHubToken)

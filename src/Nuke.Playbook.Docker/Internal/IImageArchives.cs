@@ -10,4 +10,7 @@ internal interface IImageArchives
 {
     /// <summary>The archive of the image, saved the first time it is asked for. An image that is not in the local docker is pulled first when <paramref name="pullFirst"/> says so.</summary>
     AbsolutePath Get(string image, bool pullFirst);
+
+    /// <summary>Removes the archive of the image, when what needs it is done with it: they are large, and a build of many images would otherwise hold all of them at once.</summary>
+    void Release(string image);
 }

@@ -26,8 +26,16 @@ public class GrypeCliTests
             var archive = (AbsolutePath)Path.Combine(folder, "image.tar");
             DockerTasks.Docker($"save {image:r} --output {archive}", logOutput: false);
 
-            var report = new GrypeCli().Scan(archive);
+            string report;
+            string volume;
+            using (var cli = new GrypeCli())
+            {
+                report = cli.Scan(archive);
+                volume = cli.DatabaseVolume;
+                VolumeExists(volume).Should().BeTrue("the scan keeps its copy of the vulnerability database in it");
+            }
 
+            VolumeExists(volume).Should().BeFalse("the volume is the build's own, and goes with it");
             using var document = JsonDocument.Parse(report);
             document.RootElement.GetProperty("descriptor").GetProperty("name").GetString().Should().Be("grype");
             document.RootElement.GetProperty("matches").GetArrayLength().Should().Be(0, "there is nothing in the image to find anything in");
@@ -42,6 +50,29 @@ public class GrypeCliTests
     }
 
     [Fact]
+    public void EachInstance_HasADatabaseVolumeOfItsOwn_SoBuildsRunningAtOnceDoNotReplaceTheDatabaseUnderEachOther()
+    {
+        using var first = new GrypeCli();
+        using var second = new GrypeCli();
+
+        second.DatabaseVolume.Should().NotBe(first.DatabaseVolume);
+        first.DatabaseVolume.Should().StartWith("nuke-playbook-grype-db-");
+    }
+
+    [Fact]
+    public void Dispose_WithoutAScan_RemovesNothing_AndNeedsNoDocker()
+    {
+        using var cli = new GrypeCli();
+
+        var act = () => cli.Dispose();
+
+        act.Should().NotThrow("disposing twice is fine as well");
+    }
+
+    private static bool VolumeExists(string volume) =>
+        DockerTasks.Docker($"volume ls --quiet --filter name=^{volume}$", logOutput: false, logInvocation: false).Any(o => o.Type == Nuke.Common.Tooling.OutputType.Std && string.Equals(o.Text, volume, StringComparison.Ordinal));
+
+    [Fact]
     public void Scan_OfSomethingThatIsNotAnImage_FailsSayingWhichFile()
     {
         var folder = Directory.CreateTempSubdirectory("grype-test-").FullName;
@@ -50,7 +81,8 @@ public class GrypeCliTests
             var archive = (AbsolutePath)Path.Combine(folder, "not-an-image.tar");
             System.IO.File.WriteAllText(archive, "not a tar");
 
-            var act = () => new GrypeCli().Scan(archive);
+            using var cli = new GrypeCli();
+            var act = () => cli.Scan(archive);
 
             act.Should().Throw<BuildConfigurationException>().Which.Message.Should().Contain("not-an-image.tar");
         }

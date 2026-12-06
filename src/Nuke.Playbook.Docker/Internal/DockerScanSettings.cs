@@ -6,6 +6,12 @@ namespace Nuke.Playbook.Docker.Internal;
 /// <param name="FailOn">The lowest severity that fails the build, or null when findings are only reported.</param>
 internal sealed record DockerScanSettings(Severity? FailOn)
 {
+    /// <summary>
+    /// The least serious severity whose findings the build's output names one by one: High, or the severity that fails the build when that is lower, so that a build
+    /// that fails says which findings failed it.
+    /// </summary>
+    public Severity ListedFrom => this.FailOn is { } threshold && threshold < Severity.High ? threshold : Severity.High;
+
     /// <summary>Reads the build's setting: none (or nothing) means findings are only reported.</summary>
     public static DockerScanSettings From(string? failOn)
     {
@@ -14,7 +20,9 @@ internal sealed record DockerScanSettings(Severity? FailOn)
             return new DockerScanSettings((Severity?)null);
         }
 
-        if (Enum.TryParse<Severity>(failOn.Trim(), ignoreCase: true, out var severity) && severity != Severity.Unknown)
+        // Enum.TryParse also takes a number ("9") and a list ("low,high"), which name no severity: a threshold nothing reaches would switch the gate off quietly
+        var name = failOn.Trim();
+        if (name.All(char.IsLetter) && Enum.TryParse<Severity>(name, ignoreCase: true, out var severity) && Enum.IsDefined(severity) && severity != Severity.Unknown)
         {
             return new DockerScanSettings(severity);
         }

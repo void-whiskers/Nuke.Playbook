@@ -41,8 +41,21 @@ public class ImageArchivesTests
         using var archives = this.Archives();
         var archive = archives.Get("registry/org/web:1.1.0-rc.1", pullFirst: false);
 
-        archive.Name.Should().Be("registry_org_web_1.1.0-rc.1.tar");
+        archive.Name.Should().MatchRegex(@"^registry_org_web_1\.1\.0-rc\.1-[0-9A-F]{8}\.tar$");
         archive.ToString().Should().Contain("docker").And.NotContain("sbom");
+    }
+
+    [Fact]
+    public void Get_TwoReferencesThatOnlyDifferWhereACharacterBecomesAnUnderscore_AreTwoFiles()
+    {
+        using var archives = this.Archives();
+
+        var first = archives.Get("registry/org/a_b:1.0", pullFirst: false);
+        var second = archives.Get("registry/org/a/b:1.0", pullFirst: false);
+
+        second.Should().NotBe(first, "the second save must not replace the first, which is still needed");
+        this._fileSystem.File.Exists(first).Should().BeTrue();
+        this._fileSystem.File.Exists(second).Should().BeTrue();
     }
 
     [Fact]
@@ -54,6 +67,31 @@ public class ImageArchivesTests
         archives.Get("registry/org/api:1.1.0-rc.1", pullFirst: false);
 
         this._cli.Calls.Should().Equal("pull registry/org/web:1.0.0", "save registry/org/web:1.0.0", "save registry/org/api:1.1.0-rc.1");
+    }
+
+    [Fact]
+    public void Release_RemovesTheArchiveOfThatImage_AndNoOther_AndLetsItBeSavedAgain()
+    {
+        using var archives = this.Archives();
+        var web = archives.Get("registry/org/web:1.0.0", pullFirst: false);
+        var api = archives.Get("registry/org/api:1.0.0", pullFirst: false);
+
+        archives.Release("registry/org/web:1.0.0");
+
+        this._fileSystem.File.Exists(web).Should().BeFalse();
+        this._fileSystem.File.Exists(api).Should().BeTrue();
+        archives.Get("registry/org/web:1.0.0", pullFirst: false);
+        this._cli.Calls.Should().Equal("save registry/org/web:1.0.0", "save registry/org/api:1.0.0", "save registry/org/web:1.0.0");
+    }
+
+    [Fact]
+    public void Release_OfAnImageThatWasNeverSaved_DoesNothing()
+    {
+        using var archives = this.Archives();
+
+        var act = () => archives.Release("registry/org/web:1.0.0");
+
+        act.Should().NotThrow();
     }
 
     [Fact]
@@ -110,8 +148,13 @@ public class ImageArchivesTests
         public void BuildAndLoad<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, System.Func<T, string?>? resolveLocalBase = null)
             where T : DockerImage => throw new System.NotSupportedException();
 
-        public void BuildAndPush<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, System.Func<T, string?>? resolveLocalBase = null)
+        public void BuildAndLoadForPush<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, System.Func<T, string?>? resolveLocalBase, bool provenance)
             where T : DockerImage => throw new System.NotSupportedException();
+
+        public void PushLoaded<T>(IReadOnlyCollection<VersionedBuildItem<T>> images)
+            where T : DockerImage => throw new System.NotSupportedException();
+
+        public bool UsesContainerdImageStore() => throw new System.NotSupportedException();
 
         public void Retag(string sourceImage, IReadOnlyCollection<string> targetImages) => throw new System.NotSupportedException();
 

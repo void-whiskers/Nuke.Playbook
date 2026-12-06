@@ -185,9 +185,11 @@ internal sealed class DotNetCli : IDotNetCli
                 .AddProcessAdditionalArguments("-tl:off")
                 // always on, not just IsLocalBuild - the PR comment needs this in CI too
                 .SetLoggers("junit;LogFileName={assembly}-test-results.xml")
+                // normal: a test that failed shows its output, and one that passed does not. Detailed shows the output of every test, which for the
+                // end-to-end tests is the log of a whole build each, tens of thousands of lines of the real build's own
                 .When(
                     _ => !NukeBuild.IsLocalBuild,
-                    s => s.AddLoggers("console;verbosity=detailed")
+                    s => s.AddLoggers("console;verbosity=normal")
                 )
         );
     }

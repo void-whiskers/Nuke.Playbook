@@ -46,16 +46,22 @@ Logs in, builds base images then application images, pushes them and promotes ca
 | Target | Does |
 |---|---|
 | `DockerLogin` | Logs in (CI only, and only when there are docker images to build, push or promote; never for the versioning pull request). Fails in CI if docker is not available |
-| `DockerBuildBaseImages`, `DockerBuildAppImages` | Build the changed images (CI, or locally when docker is found); application images build on a changed local base |
-| `DockerPublishImages` | Pushes (CI, or `--localDockerPush`). Images are pushed with a provenance attestation (source, commit, builder) |
-| `DockerScan` | Scans the images the build changed for vulnerabilities, with every scanner the build has (see [Grype](#grype-igrype)). It runs after the images are built and before any is pushed: in CI always, locally with `--localDockerScan`. What is found is reported in the build's output and in the pull request comment, and it fails the build when `DockerScanFailOn` says which severity does |
+| `DockerBuildBaseImages`, `DockerBuildAppImages` | Build the changed images once, and load them into the local docker (CI, or locally when docker is found); application images build on a changed local base. An image that is going to be pushed (CI, or `--localDockerPush`) is built with a provenance attestation (source, commit, builder) and writes the build cache to the registry |
+| `DockerPublishImages` | Pushes (CI, or `--localDockerPush`) the images that were built and loaded, under every tag: they are not built again, so what is pushed is what was checked and scanned, with the attestation it was built with. Needs the images to have been built in the same run, so skipping the build targets while publishing fails |
+| `DockerImageChecks` | Looks at the images the build made, one at a time (each is saved with `docker save`, looked at, and its archive removed before the next, so only one is on the disk at once): a release candidate makes the bill of materials of each image, and every scanner the build has scans the ones this build changed (see [Grype](#grype-igrypescanning)): in CI always, locally with `--localDockerScan`. It runs after the images are built and before they are pushed. What a scan finds is counted in the pull request comment (with a link to a check for each image that lists it, and to the run's artifacts, which hold the scanner's full report), and it fails the build when `DockerScanFailOn` says which severity does. The images pushed are these same images, which are not built again |
 | `DockerPromote` | Gives a candidate image its release tags in the registry: the release version, the package's `tags`, the `DockerTags`, `latest` and, for a database, `current-schema`. Nothing is rebuilt or pulled, so the release is the candidate's image, attestation included |
 
-## Grype: `IGrype`
+### The containerd image store
 
-A scanner for `DockerScan`, in its own package `Nuke.Playbook.Docker.Grype`. Implement `IGrype` (it includes `IDocker`) on the build to scan the images. Grype runs from its official image, pinned to a version and digest in Playbook, over the
-image saved as an archive (the same file the bill of materials is made from), so the docker daemon is never given to it. Its vulnerability database is a large download, kept in the docker volume `nuke-playbook-grype-db` so a machine only
-fetches it when it is out of date. Another scanner is another package that adds an `IDockerScanner`.
+An image is built once, loaded, checked and then pushed, and its provenance attestation only survives being loaded and pushed when Docker keeps its images in the containerd image store (the default from Docker 29; before that it is a daemon setting, `"features": {"containerd-snapshotter": true}`, which the workflows of this repository switch on). Without it the build warns and the images are pushed without the attestation.
+
+## Grype: `IGrypeScanning`
+
+A scanner for `DockerImageChecks`, in its own package `Nuke.Playbook.Docker.Grype`. Implement `IGrypeScanning` (it includes `IDocker`) on the build to scan the images. Grype runs from its official image, pinned to a version and digest in Playbook, over the
+image saved as an archive (the same file the bill of materials is made from), so the docker daemon is never given to it. Its vulnerability database is a large download, kept in a docker volume that is the build's own and
+is removed when it ends, so builds that run at once on one docker host do not replace the database under each other. Another scanner is another package that adds an `IDockerScanner`.
+
+The workflow needs `checks: write` for the checks, and keeps the folder `scans` of the temp folder as an artifact (`actions/upload-artifact`), which holds each scanner's full report. A token that may not write checks only costs the links.
 
 ## SQL: `ISqlServer`, `IPostgres` (both build on `ISql`)
 

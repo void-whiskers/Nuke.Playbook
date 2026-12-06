@@ -40,6 +40,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: read
+      # the image scans each get a check listing what was found
+      checks: write
       contents: write
       issues: read
       packages: write
@@ -80,3 +82,19 @@ jobs:
           NUKE_DOCKERORG: ${{ vars.NUKE_DOCKERORG }}
           NUKE_NUGETFEED: ${{ vars.NUKE_NUGETFEED }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # the whole of what each image scanner reported: a check and a pull request comment only show as much as fits
+      - name: 'Keep the image scan reports'
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-scans
+          path: .nuke/temp/scans
+          if-no-files-found: ignore
+      # the log of every build the end-to-end tests ran: the output of the test run only shows the ones that failed
+      - name: 'Keep the end-to-end logs'
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: .nuke/temp/e2e-logs
+          if-no-files-found: ignore

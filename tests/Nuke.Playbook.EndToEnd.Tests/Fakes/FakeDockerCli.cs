@@ -16,8 +16,14 @@ internal sealed class FakeDockerCli : IDockerCli
     /// <summary>The names of images built and loaded into the local docker daemon.</summary>
     public List<string> BuiltAndLoaded { get; } = [];
 
-    /// <summary>The names of images built and pushed in one step.</summary>
-    public List<string> BuiltAndPushed { get; } = [];
+    /// <summary>The images built to be pushed (a subset of <see cref="BuiltAndLoaded"/>), and whether they carry a provenance attestation.</summary>
+    public List<(string Name, bool Provenance)> BuiltForPush { get; } = [];
+
+    /// <summary>The names of images that were built and loaded and then pushed: what is pushed is what was built.</summary>
+    public List<string> PushedLoaded { get; } = [];
+
+    /// <summary>Whether the daemon keeps its images in the containerd image store.</summary>
+    public bool Containerd { get; set; } = true;
 
     /// <summary>The candidates that were given release tags in the registry, with those tags.</summary>
     public List<(string Source, IReadOnlyCollection<string> Targets)> Retagged { get; } = [];
@@ -40,13 +46,24 @@ internal sealed class FakeDockerCli : IDockerCli
         FakeLog.Did("docker", $"build and load {string.Join(", ", names)}");
     }
 
-    public void BuildAndPush<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, Func<T, string?>? resolveLocalBase = null)
+    public void BuildAndLoadForPush<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, Func<T, string?>? resolveLocalBase, bool provenance)
         where T : DockerImage
     {
         var names = images.SelectMany(i => i.Actions).Select(a => a.Name).ToArray();
-        this.BuiltAndPushed.AddRange(names);
-        FakeLog.Did("docker", $"build and push {string.Join(", ", names)}");
+        this.BuiltAndLoaded.AddRange(names);
+        this.BuiltForPush.AddRange(names.Select(n => (n, provenance)));
+        FakeLog.Did("docker", $"build and load {string.Join(", ", names)} to push");
     }
+
+    public void PushLoaded<T>(IReadOnlyCollection<VersionedBuildItem<T>> images)
+        where T : DockerImage
+    {
+        var names = images.SelectMany(i => i.Actions).Select(a => a.Name).ToArray();
+        this.PushedLoaded.AddRange(names);
+        FakeLog.Did("docker", $"push {string.Join(", ", names)}");
+    }
+
+    public bool UsesContainerdImageStore() => this.Containerd;
 
     public void Retag(string sourceImage, IReadOnlyCollection<string> targetImages)
     {

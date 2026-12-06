@@ -19,6 +19,7 @@ using Nuke.Playbook.Internal.Github.Content;
 using Nuke.Playbook.Internal.Models;
 using Nuke.Playbook.Internal.Retry;
 using Nuke.Playbook.Sbom;
+using Nuke.Playbook.Scanning;
 using Nuke.Playbook.Versioning;
 using Octokit;
 using Serilog;
@@ -187,6 +188,8 @@ internal sealed class CoreService : ICoreService
 
     public async Task RunWorkflowTasksAsync()
     {
+        await this.PostImageScanChecksAsync().ConfigureAwait(false);
+
         if (!this._buildContext.TryGetReleaseNoteInfo(out var releaseNotes))
         {
             throw new ReleaseWorkflowException("No release notes info available unable to execute workflow tasks");
@@ -229,6 +232,41 @@ internal sealed class CoreService : ICoreService
 
                 break;
         }
+    }
+
+    // What the image scanners found is listed in a check for each image, on the commit the build is of: the pull request's head, or the commit of a candidate. The
+    // list is not in the pull request comment, which has a size limit. The comment and the tag the versioning pull request reads link to the checks instead. A token that
+    // may not write checks does not fail the build: it is a report.
+    private async Task PostImageScanChecksAsync()
+    {
+        var scans = this._buildContext.ImageScans;
+        if (scans.Count == 0 || this._environment.Ci is not GitHubCiHost github || !this._buildContext.IsBuildType(BuildType.PullRequest, BuildType.ReleaseCandidate))
+        {
+            return;
+        }
+
+        var scanFolder = ScanFiles.Directory(this._buildContext.TempDir);
+        var reportLink = this._fileSystem.Directory.Exists(scanFolder) && this._fileSystem.Directory.EnumerateFiles(scanFolder).Any() ? $"{github.RunLink}#artifacts" : null;
+        var linked = new List<ImageScanSummary>();
+        try
+        {
+            var commit = this._buildContext.PullRequest is { } pullRequest
+                ? await this._githubClient.GetPullRequestHeadCommitAsync(github.Repository, int.Parse(pullRequest.PrId, CultureInfo.InvariantCulture), github.Token).ConfigureAwait(false)
+                : this._buildContext.GitRepository.Commit ?? throw new ReleaseWorkflowException("The commit this build is of is not known, so its image scan checks cannot be made");
+            foreach (var scan in scans)
+            {
+                var check = scan.ToCheck();
+                var link = await this._githubClient.CreateCheckRunAsync(github.Repository, commit, check.Name, check.Title, check.Summary, check.Text, check.Conclusion, github.Token).ConfigureAwait(false);
+                linked.Add(scan with { DetailsLink = link, ReportLink = reportLink });
+            }
+        }
+        catch (ApiException exception)
+        {
+            Log.Warning("The image scan checks could not be made ({message}): the workflow's token needs to be allowed to write checks (permissions: checks: write)", exception.Message);
+            linked.AddRange(scans.Skip(linked.Count).Select(scan => scan with { ReportLink = reportLink }));
+        }
+
+        this._buildContext.SetImageScans(linked);
     }
 
     /// <summary>

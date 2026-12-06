@@ -61,7 +61,7 @@ request builds do not. A bill that cannot be made fails the build.
 - **Images** (every image in the repository, whether or not the release changed it): the image is saved with `docker save` and scanned by the official Syft image, pinned to a version and digest in Playbook.
   The scanner is only given the folder holding the saved image, never the docker socket. Only packages are listed, not every file they own (the files were most of a scan: about 95% of the entries).
   An image the build did not change is pulled at the version it was released at first. These go in the package under
-  `sbom/docker/`.
+  `sbom/docker/`. The images are looked at one at a time (the bill and the scan of an image, then its archive is removed), so only one archive is on the disk at once.
 - **Where the package goes.** With the Octopus plugin it is a deployment package like any other: pushed (with build information) only to the built-in feed of each space where a project of the repository lists
   it in its deployment process, selected by the release of every project that lists it, and promoted in those spaces with the release. If no process lists it, nobody uses it: it is not pushed, a warning says
   so, and with no candidate to promote no bills of materials are attached to the release. It does not go to the NuGet feed. Without the Octopus plugin it goes to a feed of its own, `SbomFeed` and

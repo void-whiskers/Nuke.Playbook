@@ -32,5 +32,6 @@ public class GrypeScannerTests
         result.Scanner.Should().Be("Grype");
         result.Image.Should().Be("ghcr.io/org/web:1.1.0-rc.1");
         result.Count(Severity.High).Should().Be(1);
+        result.Report.Should().Contain("CVE-1", "the scanner's own report is kept for the build's artifacts");
     }
 }

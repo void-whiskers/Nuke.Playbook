@@ -19,6 +19,7 @@ internal sealed class GrypeScanner : IDockerScanner
     public ScanResult Scan(ImageToScan image)
     {
         ArgumentNullException.ThrowIfNull(image);
-        return new ScanResult(this.Name, image.Image, GrypeReport.Parse(this._cli.Scan(image.Archive)));
+        var report = this._cli.Scan(image.Archive);
+        return new ScanResult(this.Name, image.Image, GrypeReport.Parse(report)) { Report = report };
     }
 }

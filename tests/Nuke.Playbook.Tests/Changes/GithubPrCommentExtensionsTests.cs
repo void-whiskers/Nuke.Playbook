@@ -364,7 +364,7 @@ public class GithubPrCommentExtensionsTests
     }
 
     [Fact]
-    public void Github_ToPrComment_WithFindings_ListsThemOnTheSuccessTemplate_AndOnTheFailureTemplateToo()
+    public void Github_ToPrComment_WithFindings_CountsThemOnTheSuccessTemplate_AndOnTheFailureTemplateToo()
     {
         var summary = new ReleaseNotesSummary { Notes = [], Components = [] };
         var scans = new[]
@@ -381,7 +381,7 @@ public class GithubPrCommentExtensionsTests
         {
             var comment = summary.ToPrComment<GithubContent>(succeeding, [], [], [], "1.1.0-rc.1", imageScans: scans);
 
-            comment.Should().Contain("<summary>⚠️ Image Scanning</summary>").And.Contain("[CVE-2026-1](https://nvd.nist.gov/vuln/detail/CVE-2026-1)").And.NotContain("{{");
+            comment.Should().Contain("<summary>⚠️ Image Scanning</summary>").And.Contain("| ⚠️ `ghcr.io/org/web:1.1.0-rc.1` | 1 | - | - | - | - |").And.NotContain("CVE-2026-1").And.NotContain("{{");
         }
     }
 

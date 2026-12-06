@@ -10,6 +10,7 @@ using Nuke.Playbook.Docker.Cli;
 using Nuke.Playbook.Docker.DockerFile;
 using Nuke.Playbook.Docker.Internal;
 using Nuke.Playbook.Docker.Scanning;
+using Nuke.Playbook.Scanning;
 using Nuke.Playbook.TestHelpers;
 using Nuke.Playbook.TestHelpers.Fakes;
 using Nuke.Playbook.Versioning;
@@ -33,8 +34,8 @@ public sealed class DockerServiceTests : IDisposable
 
     public void Dispose() => this._archives.Dispose();
 
-    private DockerService Service(IEnumerable<IDockerScanner>? scanners = null, Severity? failOn = null) =>
-        new(this._context, this._cli, this._settings, new LocalBaseImageResolver(this._context), this._fileSystem, this._archives, scanners ?? [], new DockerScanSettings(failOn));
+    private DockerService Service(IEnumerable<IDockerScanner>? scanners = null, Severity? failOn = null, IImageArchives? archives = null) =>
+        new(this._context, this._cli, this._settings, new LocalBaseImageResolver(this._context), this._fileSystem, archives ?? this._archives, new StaticScanners((scanners ?? []).ToArray()), new DockerScanSettings(failOn));
 
     private static DockerArtifactName Name(string name) => new(name, $"{name}", $"registry/org/{name}", "org");
 
@@ -65,21 +66,21 @@ public sealed class DockerServiceTests : IDisposable
 
 
     [Fact]
-    public void GenerateSboms_ForAnImageThisBuildChanged_SavesTheLocalImageAndScansIt_WithoutPullingIt()
+    public void CheckImages_Sbom_ForAnImageThisBuildChanged_SavesTheLocalImageAndScansIt_WithoutPullingIt()
     {
         this.Items(App("web"));
 
-        this.Service().GenerateSboms();
+        this.Service().CheckImages(makeSboms: true, scan: false);
 
         this._cli.Calls.Should().Equal("save registry/org/web:1.1.0-rc.1", "sbom registry/org/web 1.1.0-rc.1 -> web.docker.cdx.json");
     }
 
     [Fact]
-    public void GenerateSboms_ForAnImageThisBuildDidNotChange_PullsItAtTheVersionItWasReleasedAt_AndScansThat()
+    public void CheckImages_Sbom_ForAnImageThisBuildDidNotChange_PullsItAtTheVersionItWasReleasedAt_AndScansThat()
     {
         this.Items(App("web", changed: false), Base("runtime"));
 
-        this.Service().GenerateSboms();
+        this.Service().CheckImages(makeSboms: true, scan: false);
 
         this._cli.Calls.Should().Equal(
             "pull registry/org/web:1.0.0", "save registry/org/web:1.0.0", "sbom registry/org/web 1.0.0 -> web.docker.cdx.json",
@@ -88,13 +89,13 @@ public sealed class DockerServiceTests : IDisposable
 
 
     [Fact]
-    public void ScanImages_GivesEveryScannerEveryImageThisBuildChanged_FromOneSavedArchiveEach()
+    public void CheckImages_Scanning_GivesEveryScannerEveryImageThisBuildChanged_FromOneSavedArchiveEach()
     {
         this.Items(App("web"), Base("runtime"), App("old", changed: false));
         var first = new FakeScanner("one");
         var second = new FakeScanner("two");
 
-        this.Service([first, second]).ScanImages();
+        this.Service([first, second]).CheckImages(makeSboms: false, scan: true);
 
         first.Scanned.Should().Equal("registry/org/web:1.1.0-rc.1", "registry/org/runtime:1.1.0-rc.1");
         second.Scanned.Should().Equal(first.Scanned);
@@ -103,34 +104,34 @@ public sealed class DockerServiceTests : IDisposable
     }
 
     [Fact]
-    public void ScanImages_WithFindingsAndNoThreshold_ReportsThemAndPasses()
+    public void CheckImages_Scanning_WithFindingsAndNoThreshold_ReportsThemAndPasses()
     {
         this.Items(App("web"));
         var scanner = new FakeScanner("one", new ScanFinding("CVE-1", Severity.Critical, "openssl", "3.0", "3.1"));
 
-        var act = () => this.Service([scanner]).ScanImages();
+        var act = () => this.Service([scanner]).CheckImages(makeSboms: false, scan: true);
 
         act.Should().NotThrow("a build that adds a scanner is not broken by what is already in its images");
     }
 
     [Fact]
-    public void ScanImages_WithAThreshold_FailsWhenAFindingIsAtLeastThatSerious_NamingTheImageAndTheScanner()
+    public void CheckImages_Scanning_WithAThreshold_FailsWhenAFindingIsAtLeastThatSerious_NamingTheImageAndTheScanner()
     {
         this.Items(App("web"));
         var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.Medium, "zlib", "1.2", null), new ScanFinding("CVE-2", Severity.High, "openssl", "3.0", "3.1"));
 
-        var act = () => this.Service([scanner], Severity.High).ScanImages();
+        var act = () => this.Service([scanner], Severity.High).CheckImages(makeSboms: false, scan: true);
 
         act.Should().Throw<BuildConfigurationException>().Which.Message.Should().Contain("High").And.Contain("1 in registry/org/web:1.1.0-rc.1 (grype)").And.Contain("DockerScanFailOn");
     }
 
     [Fact]
-    public void ScanImages_GivesTheBuildWhatWasFound_ForThePullRequestComment_EvenWhenItThenFails()
+    public void CheckImages_Scanning_GivesTheBuildWhatWasFound_ForThePullRequestComment_EvenWhenItThenFails()
     {
         this.Items(App("web"));
         var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.Critical, "openssl", "3.0", "3.1"));
 
-        var act = () => this.Service([scanner], Severity.High).ScanImages();
+        var act = () => this.Service([scanner], Severity.High).CheckImages(makeSboms: false, scan: true);
 
         act.Should().Throw<BuildConfigurationException>();
         var scan = this._context.ImageScans.Should().ContainSingle().Which;
@@ -140,22 +141,130 @@ public sealed class DockerServiceTests : IDisposable
     }
 
     [Fact]
-    public void ScanImages_OfCleanImages_GivesTheBuildScansWithNothingFound_SoTheCommentCanTickThem()
+    public void CheckImages_Scanning_OfCleanImages_GivesTheBuildScansWithNothingFound_SoTheCommentCanTickThem()
     {
         this.Items(App("web"));
 
-        this.Service([new FakeScanner("grype")]).ScanImages();
+        this.Service([new FakeScanner("grype")]).CheckImages(makeSboms: false, scan: true);
 
         this._context.ImageScans.Should().ContainSingle().Which.Vulnerabilities.Should().BeEmpty();
     }
 
+    // the archives are large: with many images, the one of each is removed before the next is saved
     [Fact]
-    public void ScanImages_WithAThreshold_PassesWhenEveryFindingIsLessSerious()
+    public void CheckImages_DoesTheBillAndTheScanOfAnImageTogether_ThenRemovesItsArchiveBeforeTheNextImageIsSaved()
+    {
+        this.Items(App("web"), App("api"));
+        var archives = new RecordingArchives();
+        var scanner = new FakeScanner("grype");
+
+        this.Service([scanner], archives: archives).CheckImages(makeSboms: true, scan: true);
+
+        archives.Events.Should().Equal("get registry/org/web:1.1.0-rc.1", "release registry/org/web:1.1.0-rc.1", "get registry/org/api:1.1.0-rc.1", "release registry/org/api:1.1.0-rc.1");
+        this._cli.Calls.Where(c => c.StartsWith("sbom", StringComparison.Ordinal)).Should().HaveCount(2);
+        scanner.Scanned.Should().Equal("registry/org/web:1.1.0-rc.1", "registry/org/api:1.1.0-rc.1");
+    }
+
+    [Fact]
+    public void CheckImages_RemovesTheArchiveOfAnImageWhoseScanFailed()
+    {
+        this.Items(App("web"));
+        var archives = new RecordingArchives();
+
+        var act = () => this.Service([new FakeScanner("grype") { Failure = new InvalidOperationException("scanner broke") }], archives: archives).CheckImages(makeSboms: false, scan: true);
+
+        act.Should().Throw<InvalidOperationException>();
+        archives.Events.Should().Equal("get registry/org/web:1.1.0-rc.1", "release registry/org/web:1.1.0-rc.1");
+    }
+
+    [Fact]
+    public void CheckImages_ForAnImageThisBuildDidNotChange_OnlyMakesTheBill_ItIsNotScanned()
+    {
+        this.Items(App("old", changed: false), App("web"));
+        var scanner = new FakeScanner("grype");
+
+        this.Service([scanner]).CheckImages(makeSboms: true, scan: true);
+
+        scanner.Scanned.Should().Equal("registry/org/web:1.1.0-rc.1");
+        this._cli.Calls.Should().Contain("pull registry/org/old:1.0.0").And.Contain(c => c.StartsWith("sbom registry/org/old", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void CheckImages_ScanningOnly_MakesNoBill()
+    {
+        this.Items(App("web"));
+
+        this.Service([new FakeScanner("grype")]).CheckImages(makeSboms: false, scan: true);
+
+        this._cli.Calls.Should().NotContain(c => c.StartsWith("sbom", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void CheckImages_KeepsTheFullReportOfEachScan_ForTheBuildsArtifacts()
+    {
+        this.Items(App("web"));
+        var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.Low, "zlib", "1", null)) { Report = """{"matches":["the scanner's own report"]}""" };
+
+        this.Service([scanner]).CheckImages(makeSboms: false, scan: true);
+
+        var file = this._fileSystem.AllFiles.Should().ContainSingle(f => f.Contains("scans", StringComparison.Ordinal) && f.EndsWith(".grype.json", StringComparison.Ordinal)).Which;
+        this._fileSystem.File.ReadAllText(file).Should().Be("""{"matches":["the scanner's own report"]}""");
+    }
+
+    [Fact]
+    public void CheckImages_Scanning_RemovesTheReportsOfAnEarlierBuild_TheyAreNotThisBuildsArtifacts()
+    {
+        this.Items(App("web"));
+        var stale = ScanFiles.For(this._context.TempDir, "grype", "registry/org/gone:0.9.0");
+        this._fileSystem.AddFile(stale, new MockFileData("old"));
+
+        this.Service([new FakeScanner("grype")]).CheckImages(makeSboms: false, scan: true);
+
+        this._fileSystem.File.Exists(stale).Should().BeFalse();
+    }
+
+    [Fact]
+    public void CheckImages_ForAScannerWithNoReportOfItsOwn_KeepsWhatItFound()
+    {
+        this.Items(App("web"));
+
+        this.Service([new FakeScanner("other", new ScanFinding("CVE-1", Severity.Low, "zlib", "1", null))]).CheckImages(makeSboms: false, scan: true);
+
+        var file = this._fileSystem.AllFiles.Should().ContainSingle(f => f.EndsWith(".other.json", StringComparison.Ordinal)).Which;
+        this._fileSystem.File.ReadAllText(file).Should().Contain("CVE-1");
+    }
+
+    [Fact]
+    public void CheckImages_WhenALaterImageFailsToScan_StillGivesTheBuildWhatWasFoundInTheEarlierOnes()
+    {
+        this.Items(App("web"), App("api"));
+        var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.Low, "zlib", "1", null)) { FailOnImage = "registry/org/api:1.1.0-rc.1" };
+
+        var act = () => this.Service([scanner]).CheckImages(makeSboms: false, scan: true);
+
+        act.Should().Throw<InvalidOperationException>();
+        this._context.ImageScans.Should().ContainSingle().Which.Image.Should().Be("registry/org/web:1.1.0-rc.1");
+    }
+
+    [Fact]
+    public void CheckImages_MarksTheScansThatFailedTheBuild()
+    {
+        this.Items(App("web"), App("api"));
+        var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.High, "openssl", "3.0", null));
+
+        var act = () => this.Service([scanner], Severity.High).CheckImages(makeSboms: false, scan: true);
+
+        act.Should().Throw<BuildConfigurationException>().Which.Message.Should().Contain("artifacts");
+        this._context.ImageScans.Should().OnlyContain(s => s.FailedBuild);
+    }
+
+    [Fact]
+    public void CheckImages_Scanning_WithAThreshold_PassesWhenEveryFindingIsLessSerious()
     {
         this.Items(App("web"));
         var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.Medium, "zlib", "1.2", null), new ScanFinding("CVE-3", Severity.Unknown, "x", "1", null));
 
-        var act = () => this.Service([scanner], Severity.High).ScanImages();
+        var act = () => this.Service([scanner], Severity.High).CheckImages(makeSboms: false, scan: true);
 
         act.Should().NotThrow();
     }
@@ -173,7 +282,7 @@ public sealed class DockerServiceTests : IDisposable
     {
         this.Items(Base("sdk"), Base("runtime", changed: false));
 
-        this.Service().BuildBaseImages();
+        this.Service().BuildBaseImages(forPush: false);
 
         this._cli.BuiltBaseImages.Should().Equal("sdk");
     }
@@ -183,7 +292,7 @@ public sealed class DockerServiceTests : IDisposable
     {
         this.Items(Base("sdk", changed: false), App("web", localBase: "sdk"));
 
-        this.Service().BuildBaseImages();
+        this.Service().BuildBaseImages(forPush: false);
 
         this._cli.BuiltBaseImages.Should().Equal("sdk");
     }
@@ -193,7 +302,7 @@ public sealed class DockerServiceTests : IDisposable
     {
         this.Items(Base("sdk"), App("web", localBase: "SDK"));
 
-        this.Service().BuildBaseImages();
+        this.Service().BuildBaseImages(forPush: false);
 
         this._cli.BuiltBaseImages.Should().Equal("sdk");
     }
@@ -203,7 +312,7 @@ public sealed class DockerServiceTests : IDisposable
     {
         this.Items(App("web", localBase: "nowhere"), App("api", localBase: "gone"));
 
-        var act = () => this.Service().BuildBaseImages();
+        var act = () => this.Service().BuildBaseImages(forPush: false);
 
         act.Should().Throw<Exception>().WithMessage("Application images listed base images that could not be found: nowhere, gone");
         this._cli.BuiltBaseImages.Should().BeEmpty();
@@ -214,30 +323,68 @@ public sealed class DockerServiceTests : IDisposable
     {
         this.Items(Base("sdk"), App("web", localBase: "sdk"), App("api"), App("old", changed: false));
 
-        this.Service().BuildAppImages();
+        this.Service().BuildAppImages(forPush: false);
 
         this._cli.BuiltAppImages.Should().Equal("web", "api");
         this._cli.ResolvedBases.Should().Equal("registry/org/sdk:1.1.0-rc.1", null);
     }
 
+    // what is pushed is what was built, loaded, checked and scanned: it is not built again
     [Fact]
-    public void PublishImages_PushesEveryChangedImage()
+    public void PublishImages_PushesTheChangedImagesThatWereLoaded_WithoutBuildingThemAgain()
     {
         this.Items(Base("sdk"), App("web"), App("old", changed: false));
 
         this.Service().PublishImages();
 
-        this._cli.Pushed.Should().Equal("sdk", "web");
+        this._cli.PushedLoaded.Should().Equal("sdk", "web");
+        this._cli.BuiltBaseImages.Should().BeEmpty();
+        this._cli.BuiltAppImages.Should().BeEmpty();
+        this._cli.BuiltForPush.Should().BeEmpty();
     }
 
     [Fact]
-    public void PublishImages_RebuildsTheApplicationImagesAgainstTheirLocalBase()
+    public void BuildAppImages_ForAPush_BuildsThemWithTheProvenanceAndTheCacheOfAPushedImage_WhenDockerKeepsAttestations()
     {
-        this.Items(Base("sdk"), App("web", localBase: "sdk"), App("api"));
+        this.Items(Base("sdk"), App("web", localBase: "sdk"));
 
-        this.Service().PublishImages();
+        this.Service().BuildAppImages(forPush: true);
 
-        this._cli.PushedBases.Should().Equal(null, "registry/org/sdk:1.1.0-rc.1", null);
+        this._cli.BuiltForPush.Should().Equal(("web", true));
+        this._cli.BuiltAppImages.Should().BeEmpty("it is not the plain build");
+        this._cli.ResolvedBases.Should().Equal("registry/org/sdk:1.1.0-rc.1");
+    }
+
+    [Fact]
+    public void BuildBaseImages_ForAPush_BuildsThemTheSameWay()
+    {
+        this.Items(Base("sdk"));
+
+        this.Service().BuildBaseImages(forPush: true);
+
+        this._cli.BuiltForPush.Should().Equal(("sdk", true));
+    }
+
+    [Fact]
+    public void BuildAppImages_ForAPush_WithoutTheContainerdImageStore_BuildsWithoutProvenance_BecauseTheLoadedImageCannotKeepIt()
+    {
+        this.Items(App("web"));
+        this._cli.Containerd = false;
+
+        this.Service().BuildAppImages(forPush: true);
+
+        this._cli.BuiltForPush.Should().Equal(("web", false));
+    }
+
+    [Fact]
+    public void BuildAppImages_NotForAPush_IsTheBuildItWas_NoProvenanceAndNoCacheWritten()
+    {
+        this.Items(App("web"));
+
+        this.Service().BuildAppImages(forPush: false);
+
+        this._cli.BuiltAppImages.Should().Equal("web");
+        this._cli.BuiltForPush.Should().BeEmpty();
     }
 
     [Fact]
@@ -321,6 +468,19 @@ public sealed class DockerServiceTests : IDisposable
         };
     }
 
+    private sealed class RecordingArchives : IImageArchives
+    {
+        public List<string> Events { get; } = [];
+
+        public AbsolutePath Get(string image, bool pullFirst)
+        {
+            this.Events.Add($"get {image}");
+            return (AbsolutePath)"/tmp/test-build/docker/image-cache/image.tar";
+        }
+
+        public void Release(string image) => this.Events.Add($"release {image}");
+    }
+
     private sealed class FakeScanner : IDockerScanner
     {
         private readonly ScanFinding[] _findings;
@@ -337,11 +497,22 @@ public sealed class DockerServiceTests : IDisposable
 
         public List<AbsolutePath> Archives { get; } = [];
 
+        public string? Report { get; init; }
+
+        public Exception? Failure { get; init; }
+
+        public string? FailOnImage { get; init; }
+
         public ScanResult Scan(ImageToScan image)
         {
+            if (this.Failure != null || string.Equals(image.Image, this.FailOnImage, StringComparison.Ordinal))
+            {
+                throw this.Failure ?? new InvalidOperationException("scanner broke");
+            }
+
             this.Scanned.Add(image.Image);
             this.Archives.Add(image.Archive);
-            return new ScanResult(this.Name, image.Image, this._findings);
+            return new ScanResult(this.Name, image.Image, this._findings) { Report = this.Report };
         }
     }
 
@@ -351,8 +522,9 @@ public sealed class DockerServiceTests : IDisposable
         public List<string> BuiltBaseImages { get; } = [];
         public List<string> BuiltAppImages { get; } = [];
         public List<string?> ResolvedBases { get; } = [];
-        public List<string> Pushed { get; } = [];
-        public List<string?> PushedBases { get; } = [];
+        public List<string> PushedLoaded { get; } = [];
+        public List<(string Name, bool Provenance)> BuiltForPush { get; } = [];
+        public bool Containerd { get; set; } = true;
         public List<string> Calls { get; } = [];
 
         public void Login(string username, string token, string registryName) => this.Logins.Add((username, token, registryName));
@@ -373,15 +545,23 @@ public sealed class DockerServiceTests : IDisposable
             }
         }
 
-        public void BuildAndPush<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, Func<T, string?>? resolveLocalBase = null)
+        public void BuildAndLoadForPush<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, Func<T, string?>? resolveLocalBase, bool provenance)
             where T : DockerImage
         {
-            this.Pushed.AddRange(Names(images));
             foreach (var action in images.SelectMany(i => i.Actions))
             {
-                this.PushedBases.Add(resolveLocalBase?.Invoke(action));
+                this.BuiltForPush.Add((action.Name, provenance));
+                if (typeof(T) != typeof(BaseImage))
+                {
+                    this.ResolvedBases.Add(resolveLocalBase?.Invoke(action));
+                }
             }
         }
+
+        public void PushLoaded<T>(IReadOnlyCollection<VersionedBuildItem<T>> images)
+            where T : DockerImage => this.PushedLoaded.AddRange(Names(images));
+
+        public bool UsesContainerdImageStore() => this.Containerd;
 
         public void Retag(string sourceImage, IReadOnlyCollection<string> targetImages) => this.Calls.Add($"retag {sourceImage} as {string.Join(", ", targetImages)}");
 
