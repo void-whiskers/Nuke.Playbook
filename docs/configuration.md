@@ -28,8 +28,10 @@ named with the registry and org when a Docker target runs, so a local lint or co
 
 ### Image scanning
 
-`DockerScanFailOn` (`none`, `negligible`, `low`, `medium`, `high` or `critical`, env `NUKE_DOCKERSCANFAILON`) is the least serious vulnerability, found in an image, that fails the build. Without it what is found is only reported, so adding
-a scanner never breaks a build by itself.
+`DockerScanFailOn` (`none`, `negligible`, `low`, `medium`, `high` or `critical`, env `NUKE_DOCKERSCANFAILON`) is the least serious vulnerability, found in an image, that fails the build. Without it a critical vulnerability does, so adding a scanner can break a build
+that has one in an image: `none` only reports what is found, and a lower severity is stricter. Only a vulnerability that has a fix fails the build (the scan says "no fix yet" for the others, which
+are reported and nothing more), since a build cannot do anything about the rest. Whatever is found is in the pull request comment and in a check for each image, which is green when nothing was found, grey (with a warning in its title) when
+something was but it did not fail the build, and red when it did.
 
 ### Docker
 

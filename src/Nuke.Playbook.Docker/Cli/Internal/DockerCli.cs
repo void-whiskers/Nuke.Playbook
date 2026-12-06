@@ -104,7 +104,8 @@ internal sealed class DockerCli : IDockerCli
 
     public void Pull(string image) => DockerTasks.DockerPull(s => s.SetName(image));
 
-    public void Save(string image, AbsolutePath archive) => DockerTasks.Docker($"save {image:r} --output {archive}");
+    // not {image:r}: a raw value is treated as a secret, and the build's log shows it as [REDACTED]
+    public void Save(string image, AbsolutePath archive) => DockerTasks.Docker($"save {image} --output {archive}");
 
     public void GenerateSbom(AbsolutePath archive, AbsolutePath outputFile, string name, string version)
     {

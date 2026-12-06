@@ -16,6 +16,8 @@ public class DockerScanEndToEndTests
 {
     private static readonly ScanFinding _critical = new("CVE-2026-1", Severity.Critical, "openssl", "3.0.1", "3.0.2");
     private static readonly ScanFinding _low = new("CVE-2026-2", Severity.Low, "zlib", "1.2.1", null);
+    private static readonly ScanFinding _criticalWithNoFix = new("CVE-2026-5450", Severity.Critical, "libc6", "2.36", null);
+    private static readonly ScanFinding _high = new("CVE-2026-3", Severity.High, "libc6", "2.36", null);
 
     private readonly ITestOutputHelper _output;
 
@@ -57,13 +59,50 @@ public class DockerScanEndToEndTests
     }
 
     [Fact]
-    public void InCi_FindingsOnlyFailTheBuild_WhenDockerScanFailOnSaysSo()
+    public void InCi_ByDefault_ACriticalFindingFailsTheBuild_AndNothingIsPushed()
     {
         using var scenario = CiScenario(_critical);
 
+        var result = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DockerBuildAppImages").ExpectingFailure("DockerImageChecks"));
+
+        result.ExitCode.Should().NotBe(0);
+        result.Log.Should().Contain("Image scanning found vulnerabilities of Critical severity or worse").And.Contain("DockerScanFailOn");
+        scenario.Docker.PushedLoaded.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void InCi_ByDefault_ACriticalFindingThatHasNoFixOnlyIsReported_ThereIsNothingToDoAboutIt()
+    {
+        using var scenario = CiScenario(_criticalWithNoFix);
+        scenario.PullRequestBuild("feat/scan", "release-1.1.0", 7).Expecting("DockerImageChecks");
+
+        var result = this.Run(scenario);
+
+        result.ExitCode.Should().Be(0, result.Log);
+        result.Log.Should().Contain("no fix yet");
+        scenario.Fixture.Github.CheckRuns.Should().ContainSingle().Which.Conclusion.Should().Be(Nuke.Playbook.Cli.CheckRunConclusion.Neutral);
+    }
+
+    [Fact]
+    public void InCi_ByDefault_AFindingThatIsLessThanCriticalOnlyIsReported()
+    {
+        using var scenario = CiScenario(_high);
+
         var result = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DockerBuildAppImages", "DockerPublishImages"));
 
-        result.ExitCode.Should().Be(0, "what is found is reported, and the build is not failed unless it was told which severity fails it");
+        result.ExitCode.Should().Be(0, result.Log);
+        result.Log.Should().Contain("1 High");
+    }
+
+    [Fact]
+    public void InCi_WithDockerScanFailOnNone_EvenACriticalFindingIsOnlyReported()
+    {
+        using var scenario = CiScenario(_critical);
+        scenario.Fixture.WithParameter("DockerScanFailOn", "none");
+
+        var result = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DockerBuildAppImages", "DockerPublishImages"));
+
+        result.ExitCode.Should().Be(0, result.Log);
         result.Log.Should().Contain("1 Critical");
     }
 
@@ -96,7 +135,7 @@ public class DockerScanEndToEndTests
     [Fact]
     public void ThePullRequest_GetsACheckListingWhatTheScanFound_AndACommentCountingIt()
     {
-        using var scenario = CiScenario(_critical, _low);
+        using var scenario = CiScenario(_high, _low);
         scenario.PullRequestBuild("feat/scan", "release-1.1.0", 7).Expecting("DockerImageChecks");
 
         var result = this.Run(scenario);
@@ -105,10 +144,11 @@ public class DockerScanEndToEndTests
         var check = scenario.Fixture.Github.CheckRuns.Should().ContainSingle().Which;
         check.Commit.Should().Be(scenario.Fixture.Github.PullRequestHeadCommit, "a pull request's checks are shown on its head, not on the merge commit the build is of");
         check.Name.Should().StartWith("Image scan: ");
-        check.Text.Should().Contain("[CVE-2026-1](https://nvd.nist.gov/vuln/detail/CVE-2026-1)");
+        check.Text.Should().Contain("[CVE-2026-3](https://nvd.nist.gov/vuln/detail/CVE-2026-3)");
+        check.Title.Should().StartWith("⚠️", "what was found but did not fail the build");
         check.Conclusion.Should().Be(Nuke.Playbook.Cli.CheckRunConclusion.Neutral);
         var comment = scenario.Fixture.Github.UpsertCommentCalls.Last().Body;
-        comment.Should().Contain("Image Scanning").And.Contain("| ⚠️ `").And.Contain("[the list](https://github.com/acme/lib/runs/1)").And.NotContain("CVE-2026-1", "the list is not in the comment");
+        comment.Should().Contain("Image Scanning").And.Contain("| ⚠️ `").And.Contain("[the list](https://github.com/acme/lib/runs/1)").And.NotContain("CVE-2026-3", "the list is not in the comment");
     }
 
     [Fact]
@@ -140,7 +180,7 @@ public class DockerScanEndToEndTests
     [Fact]
     public void WhenTheTokenMayNotWriteChecks_TheBuildStillPasses_AndTheCommentHasTheCountsWithoutALinkToAList()
     {
-        using var scenario = CiScenario(_critical);
+        using var scenario = CiScenario(_high);
         scenario.Fixture.Github.CheckRunFailure = new Octokit.ApiException("Resource not accessible by integration", System.Net.HttpStatusCode.Forbidden);
         scenario.PullRequestBuild("feat/scan", "release-1.1.0", 7).Expecting("DockerImageChecks");
 
@@ -172,6 +212,8 @@ public class DockerScanEndToEndTests
         using var scenario = CiScenario(_low);
         scenario.PullRequestBuild("feat/scan", "release-1.1.0", 7).Expecting("DockerImageChecks");
 
+        // the link a build is given is to its job, and a run's artifacts are listed on the page of the run
+        scenario.Fixture.Environment.Ci = ((Nuke.Playbook.Context.GitHubCiHost)scenario.Fixture.Environment.Ci!) with { RunLink = "https://github.com/acme/lib/actions/runs/200/job/777" };
         var result = this.Run(scenario);
 
         result.ExitCode.Should().Be(0, result.Log);
@@ -183,12 +225,12 @@ public class DockerScanEndToEndTests
     [Fact]
     public void TheVersioningPullRequest_ShowsWhatTheReleaseCandidateFound_FromTheTag()
     {
-        using var scenario = CiScenario(_critical, _low);
+        using var scenario = CiScenario(_high, _low);
 
         var candidate = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DockerImageChecks", "CoreWorkflowTasks"));
         candidate.ExitCode.Should().Be(0, candidate.Log);
         var tag = scenario.Fixture.Git.GetTagMessage("1.1.0-components");
-        tag.Should().Contain("ImageScans").And.Contain("SeverityCounts").And.NotContain("CVE-2026-1", "the tag has the counts, not the list");
+        tag.Should().Contain("ImageScans").And.Contain("SeverityCounts").And.NotContain("CVE-2026-3", "the tag has the counts, not the list");
         scenario.Fixture.Github.CheckRuns.Should().ContainSingle().Which.Commit.Should().NotBe(scenario.Fixture.Github.PullRequestHeadCommit, "a candidate is a push: its check is on its own commit");
 
         scenario.Scanners.Clear();
@@ -198,7 +240,7 @@ public class DockerScanEndToEndTests
         versioning.StatusOf("DockerImageChecks").Should().NotBe("Succeeded", "the versioning pull request scans nothing: it shows what the candidate found");
         scenario.Fixture.Github.CheckRuns.Should().ContainSingle("the versioning pull request makes no check of its own");
         var comment = scenario.Fixture.Github.UpsertCommentCalls.Last().Body;
-        comment.Should().Contain("Image Scanning").And.Contain("| ⚠️ `").And.Contain("| 1 | - | - | 1 | - |").And.Contain("[the list](https://github.com/acme/lib/runs/1)");
+        comment.Should().Contain("Image Scanning").And.Contain("| ⚠️ `").And.Contain("| - | 1 | - | 1 | - |").And.Contain("[the list](https://github.com/acme/lib/runs/1)");
     }
 
     [Fact]

@@ -140,7 +140,7 @@ internal sealed class DockerService : IDockerService
     {
         var results = new List<ScanResult>();
 
-        // reports left by an earlier build (the temp folder is cached between CI runs) are not this build's artifacts
+        // reports left by an earlier build on this machine or runner are not this build's artifacts
         var reports = ScanFiles.Directory(this._buildContext.TempDir);
         if (scan && this._fileSystem.Directory.Exists(reports))
         {
@@ -222,7 +222,7 @@ internal sealed class DockerService : IDockerService
             Image = result.Image,
             Scanner = result.Scanner,
             Vulnerabilities = result.Findings.Select(f => new ImageVulnerability(f.Id, f.Severity.ToString(), f.Package, f.PackageVersion, f.FixedIn)).ToArray(),
-            FailedBuild = failOn is { } threshold && result.Count(threshold) > 0,
+            FailedBuild = failOn is { } threshold && result.CountFixable(threshold) > 0,
         };
 
     // The findings that matter are named, so that a build that fails because of them says which: the ones at the severity that fails the build, or High when nothing
@@ -252,15 +252,16 @@ internal sealed class DockerService : IDockerService
             return;
         }
 
-        var failed = results.Where(r => r.Count(threshold) > 0).ToArray();
+        // only a vulnerability that has a fix fails the build: one nothing can be done about is reported (and says "no fix yet"), and does not stop what can be shipped
+        var failed = results.Where(r => r.CountFixable(threshold) > 0).ToArray();
         if (failed.Length == 0)
         {
             return;
         }
 
-        var summary = string.Join("; ", failed.Select(r => $"{r.Count(threshold)} in {r.Image} ({r.Scanner})"));
+        var summary = string.Join("; ", failed.Select(r => $"{r.CountFixable(threshold)} in {r.Image} ({r.Scanner})"));
         throw new BuildConfigurationException(
-            $"Image scanning found vulnerabilities of {threshold} severity or worse: {summary}. The reports are in the build's artifacts. Fix them, or raise DockerScanFailOn to let the build pass.");
+            $"Image scanning found vulnerabilities of {threshold} severity or worse that have a fix: {summary}. The reports are in the build's artifacts. Fix them, or raise DockerScanFailOn to let the build pass.");
     }
 
     public void Promote()

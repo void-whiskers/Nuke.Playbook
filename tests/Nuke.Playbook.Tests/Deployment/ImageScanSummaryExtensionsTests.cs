@@ -98,7 +98,7 @@ public class ImageScanSummaryExtensionsTests
             new ImageVulnerability("GHSA-abcd-1234", "High", "Newtonsoft.Json", "12.0.1", "13.0.1")).ToCheck();
 
         check.Name.Should().Be("Image scan: ghcr.io/org/web:1.1.0-rc.1");
-        check.Title.Should().Be("Grype: 3 vulnerabilities");
+        check.Title.Should().Be("⚠️ Grype: 3 vulnerabilities", "a warning, as GitHub has no amber for a finished check");
         check.Summary.Should().Contain("1 CRITICAL, 1 HIGH, 1 LOW");
         check.Conclusion.Should().Be(CheckRunConclusion.Neutral, "what is found is reported; the build is only failed when it was told which severity does that");
         check.Text.Should().Contain("| 🟥 Critical | [CVE-2026-1](https://nvd.nist.gov/vuln/detail/CVE-2026-1) | openssl 3.0.1 | 3.0.2 |");
@@ -114,14 +114,19 @@ public class ImageScanSummaryExtensionsTests
         var check = Clean("img:1").ToCheck();
 
         check.Conclusion.Should().Be(CheckRunConclusion.Success);
-        check.Title.Should().Be("Grype: no vulnerabilities");
+        check.Title.Should().Be("✅ Grype: no vulnerabilities");
         check.Summary.Should().StartWith("✅");
         check.Text.Should().BeEmpty();
     }
 
     [Fact]
-    public void ToCheck_WhenWhatWasFoundFailedTheBuild_Fails() =>
-        (Found("img:1", new ImageVulnerability("CVE-1", "Critical", "a", "1", null)) with { FailedBuild = true }).ToCheck().Conclusion.Should().Be(CheckRunConclusion.Failure);
+    public void ToCheck_WhenWhatWasFoundFailedTheBuild_Fails_RedWithACross()
+    {
+        var check = (Found("img:1", new ImageVulnerability("CVE-1", "Critical", "a", "1", null)) with { FailedBuild = true }).ToCheck();
+
+        check.Conclusion.Should().Be(CheckRunConclusion.Failure);
+        check.Title.Should().StartWith("❌");
+    }
 
     [Fact]
     public void ToCheck_ListsAsManyAsFitInWhatACheckCanHold_AndSaysWhereTheRestAre()

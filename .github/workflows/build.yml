@@ -88,7 +88,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: image-scans
-          path: .nuke/temp/scans
+          path: .build_temp/scans
           if-no-files-found: ignore
       # the log of every build the end-to-end tests ran: the output of the test run only shows the ones that failed
       - name: 'Keep the end-to-end logs'
@@ -96,5 +96,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: e2e-logs
-          path: .nuke/temp/e2e-logs
+          path: .build_temp/e2e-logs
           if-no-files-found: ignore

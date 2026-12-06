@@ -12,10 +12,18 @@ internal sealed record DockerScanSettings(Severity? FailOn)
     /// </summary>
     public Severity ListedFrom => this.FailOn is { } threshold && threshold < Severity.High ? threshold : Severity.High;
 
-    /// <summary>Reads the build's setting: none (or nothing) means findings are only reported.</summary>
+    /// <summary>What fails the build when the setting is not given: a critical vulnerability.</summary>
+    public const Severity DefaultFailOn = Severity.Critical;
+
+    /// <summary>Reads the build's setting: nothing is <see cref="DefaultFailOn"/>, and <c>none</c> means findings are only reported.</summary>
     public static DockerScanSettings From(string? failOn)
     {
-        if (string.IsNullOrWhiteSpace(failOn) || string.Equals(failOn.Trim(), "none", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(failOn))
+        {
+            return new DockerScanSettings(DefaultFailOn);
+        }
+
+        if (string.Equals(failOn.Trim(), "none", StringComparison.OrdinalIgnoreCase))
         {
             return new DockerScanSettings((Severity?)null);
         }

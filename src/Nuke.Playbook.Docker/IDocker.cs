@@ -39,7 +39,7 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
     [Parameter("[Local only] Scan docker images for vulnerabilities locally? Only for a build that has a scanner added, which scans in CI always (default: false)", Name = "localDockerScan")]
     public bool LocalDockerScan => this.TryGetValue<bool?>(() => this.LocalDockerScan) ?? false;
 
-    [Parameter("The least serious vulnerability, found in an image by a scanner, that fails the build: negligible, low, medium, high or critical. Without it what is found is only reported [env:NUKE_DOCKERSCANFAILON]",
+    [Parameter("The least serious vulnerability, found in an image by a scanner, that fails the build: negligible, low, medium, high or critical, or none to only report what is found. Without it a critical vulnerability fails the build. Only a vulnerability that has a fix does [env:NUKE_DOCKERSCANFAILON]",
         Name = "dockerScanFailOn")]
     public string? DockerScanFailOn => this.TryGetValue<string?>(() => this.DockerScanFailOn);
 

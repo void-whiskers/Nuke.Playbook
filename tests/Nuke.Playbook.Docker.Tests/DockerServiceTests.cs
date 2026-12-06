@@ -250,12 +250,42 @@ public sealed class DockerServiceTests : IDisposable
     public void CheckImages_MarksTheScansThatFailedTheBuild()
     {
         this.Items(App("web"), App("api"));
-        var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.High, "openssl", "3.0", null));
+        var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.High, "openssl", "3.0", "3.1"));
 
         var act = () => this.Service([scanner], Severity.High).CheckImages(makeSboms: false, scan: true);
 
         act.Should().Throw<BuildConfigurationException>().Which.Message.Should().Contain("artifacts");
         this._context.ImageScans.Should().OnlyContain(s => s.FailedBuild);
+    }
+
+    // a vulnerability nothing can be done about yet is reported, and does not fail the build
+    [Fact]
+    public void CheckImages_Scanning_AFindingThatHasNoFixDoesNotFailTheBuild_ThoughItIsAsSeriousAsTheThreshold()
+    {
+        this.Items(App("web"));
+        var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.Critical, "libc6", "2.36", null));
+
+        var act = () => this.Service([scanner], Severity.Critical).CheckImages(makeSboms: false, scan: true);
+
+        act.Should().NotThrow();
+        var scan = this._context.ImageScans.Should().ContainSingle().Which;
+        scan.FailedBuild.Should().BeFalse();
+        scan.Vulnerabilities.Should().ContainSingle("it is still reported");
+    }
+
+    [Fact]
+    public void CheckImages_Scanning_OnlyTheFindingsThatHaveAFixAreCountedInWhatFailedTheBuild()
+    {
+        this.Items(App("web"));
+        var scanner = new FakeScanner(
+            "grype",
+            new ScanFinding("CVE-1", Severity.Critical, "libc6", "2.36", null),
+            new ScanFinding("CVE-2", Severity.Critical, "openssl", "3.0", "3.1"),
+            new ScanFinding("CVE-3", Severity.High, "zlib", "1", "2"));
+
+        var act = () => this.Service([scanner], Severity.Critical).CheckImages(makeSboms: false, scan: true);
+
+        act.Should().Throw<BuildConfigurationException>().Which.Message.Should().Contain("that have a fix").And.Contain("1 in registry/org/web:1.1.0-rc.1 (grype)");
     }
 
     [Fact]

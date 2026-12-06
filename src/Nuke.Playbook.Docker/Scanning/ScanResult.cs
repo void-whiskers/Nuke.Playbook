@@ -11,4 +11,10 @@ public sealed record ScanResult(string Scanner, string Image, IReadOnlyCollectio
 
     /// <summary>How many findings are at least as serious as <paramref name="severity"/>.</summary>
     public int Count(Severity severity) => this.Findings.Count(f => f.Severity >= severity);
+
+    /// <summary>
+    /// How many findings are at least as serious as <paramref name="severity"/> and have a fix, a version that is not affected. These are the ones that fail a build: a
+    /// vulnerability nothing can be done about yet is reported, and does not stop a build from shipping what it can do nothing about.
+    /// </summary>
+    public int CountFixable(Severity severity) => this.Findings.Count(f => f.Severity >= severity && !string.IsNullOrWhiteSpace(f.FixedIn));
 }

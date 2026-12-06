@@ -10,12 +10,16 @@ namespace Nuke.Playbook.Docker.Tests;
 public class DockerScanSettingsTests
 {
     [Theory]
+    [InlineData("none")]
+    [InlineData("NONE")]
+    [InlineData(" none ")]
+    public void From_None_OnlyReports(string setting) => DockerScanSettings.From(setting).FailOn.Should().BeNull();
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("  ")]
-    [InlineData("none")]
-    [InlineData("NONE")]
-    public void From_NothingOrNone_OnlyReports(string? setting) => DockerScanSettings.From(setting).FailOn.Should().BeNull();
+    public void From_NothingAtAll_FailsOnACriticalVulnerability(string? setting) => DockerScanSettings.From(setting).FailOn.Should().Be(Severity.Critical);
 
     [Theory]
     [InlineData("high", Severity.High)]
@@ -26,6 +30,7 @@ public class DockerScanSettingsTests
 
     [Theory]
     [InlineData(null, Severity.High)]
+    [InlineData("none", Severity.High)]
     [InlineData("critical", Severity.High)]
     [InlineData("high", Severity.High)]
     [InlineData("medium", Severity.Medium)]

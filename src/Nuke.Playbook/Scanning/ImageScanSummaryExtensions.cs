@@ -54,7 +54,11 @@ internal static class ImageScanSummaryExtensions
         var total = scan.Total();
         var conclusion = scan.FailedBuild ? CheckRunConclusion.Failure : total == 0 ? CheckRunConclusion.Success : CheckRunConclusion.Neutral;
         var counts = string.Join(", ", scan.Counts().Where(c => c.Value > 0).OrderBy(c => Rank(c.Key)).Select(c => $"{c.Value} {c.Key.ToUpperInvariant()}"));
-        var title = total == 0 ? $"{scan.Scanner}: no vulnerabilities" : $"{scan.Scanner}: {total} vulnerabilities";
+        // the mark is the status a check can show: GitHub has green, red and grey for a finished check, and no amber, so what was found but did not fail the build is a
+        // grey check with a warning in its title
+        var title = scan.FailedBuild ? $"❌ {scan.Scanner}: {total} vulnerabilities, some of them fail the build"
+            : total == 0 ? $"✅ {scan.Scanner}: no vulnerabilities"
+            : $"⚠️ {scan.Scanner}: {total} vulnerabilities";
         var summary = total == 0 ? $"✅ {scan.Scanner} found no vulnerabilities in `{scan.Image}`." : $"⚠️ `{scan.Image}`: {counts} ({scan.Scanner})";
 
         var text = new StringBuilder();

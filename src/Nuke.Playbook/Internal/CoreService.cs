@@ -234,6 +234,9 @@ internal sealed class CoreService : ICoreService
         }
     }
 
+    // the link of the build is to its job, and a run's artifacts are listed on the page of the run
+    private static string RunPage(string runLink) => Regex.Replace(runLink, @"/job/\d+/?$", string.Empty, RegexOptions.None, TimeSpan.FromSeconds(1));
+
     // What the image scanners found is listed in a check for each image, on the commit the build is of: the pull request's head, or the commit of a candidate. The
     // list is not in the pull request comment, which has a size limit. The comment and the tag the versioning pull request reads link to the checks instead. A token that
     // may not write checks does not fail the build: it is a report.
@@ -246,7 +249,7 @@ internal sealed class CoreService : ICoreService
         }
 
         var scanFolder = ScanFiles.Directory(this._buildContext.TempDir);
-        var reportLink = this._fileSystem.Directory.Exists(scanFolder) && this._fileSystem.Directory.EnumerateFiles(scanFolder).Any() ? $"{github.RunLink}#artifacts" : null;
+        var reportLink = this._fileSystem.Directory.Exists(scanFolder) && this._fileSystem.Directory.EnumerateFiles(scanFolder).Any() ? $"{RunPage(github.RunLink)}#artifacts" : null;
         var linked = new List<ImageScanSummary>();
         try
         {

@@ -16,7 +16,7 @@ internal static class E2ELogs
     private static readonly Lazy<string> _directory = new(Prepare);
     private static int _count;
 
-    /// <summary>The folder the logs go to: <c>E2E_LOG_DIR</c> when that is set, else <c>.nuke/temp/e2e-logs</c> of the repository (emptied when a test run starts).</summary>
+    /// <summary>The folder the logs go to: <c>E2E_LOG_DIR</c> when that is set, else <c>.build_temp/e2e-logs</c> of the repository (emptied when a test run starts).</summary>
     public static string Directory => _directory.Value;
 
     public static void Write(string log, ITestOutputHelper? output, string buildName)
@@ -46,7 +46,7 @@ internal static class E2ELogs
             return configured;
         }
 
-        var directory = Path.Combine(RepositoryRoot() ?? Path.GetTempPath(), ".nuke", "temp", "e2e-logs");
+        var directory = Path.Combine(RepositoryRoot() ?? Path.GetTempPath(), ".build_temp", "e2e-logs");
         System.IO.Directory.CreateDirectory(directory);
         foreach (var old in System.IO.Directory.EnumerateFiles(directory, "*.log"))
         {
