@@ -30,7 +30,9 @@ jobs:
           path: |
             .nuke/temp
             ~/.nuget/packages
-          key: ${{ runner.os }}-${{ hashFiles('**/global.json', '**/*.csproj', '**/Directory.Packages.props') }}
+          key: ${{ runner.os }}-${{ hashFiles('**/global.json', '**/*.csproj', '**/Directory.Packages.props', 'paket.dependencies', 'paket.lock', '.config/dotnet-tools.json') }}
+          restore-keys: |
+            ${{ runner.os }}-
       - name: 'Run the build '
         run: ./build.sh ReleaseHotFix
         env:
