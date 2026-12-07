@@ -1,0 +1,11 @@
+# yamllint configuration, used by MegaLinter and by editors.
+extends: default
+rules:
+  # workflows and issue forms do not start with "---"
+  document-start: disable
+  # the 240 columns of .editorconfig
+  line-length:
+    max: 240
+  # GitHub Actions' "on:" key is not a boolean
+  truthy:
+    check-keys: false
