@@ -33,5 +33,12 @@
     <ProjectReference Include="..\..\src\Nuke.Playbook.Generators\Nuke.Playbook.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Nuke.Playbook.TestHelpers\Nuke.Playbook.TestHelpers.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- the repositories PackageScenario builds (its default, PackageKinds/Library, is used by both test libraries), as real files; see EmbeddedFixture in
+         Nuke.Playbook.TestHelpers. The logical name keeps the folder layout. -->
+    <Compile Remove="Fixtures\**" />
+    <None Remove="Fixtures\**" />
+    <EmbeddedResource Include="Fixtures\**\*" LogicalName="Fixtures/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
   <Import Project="..\..\.paket\Paket.Restore.targets" />
 </Project>
