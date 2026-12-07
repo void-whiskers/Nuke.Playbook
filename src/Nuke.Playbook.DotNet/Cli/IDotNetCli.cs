@@ -29,7 +29,10 @@ public interface IDotNetCli
 
     void CreateSolution(AbsolutePath solutionPath);
 
-    void AddProjectToSolution(AbsolutePath solutionPath, AbsolutePath projectFile);
+    /// <summary>
+    /// Adds every project to the solution, in as few <c>dotnet sln add</c> calls as the command line allows (one, for all but very large repositories).
+    /// </summary>
+    void AddProjectsToSolution(AbsolutePath solutionPath, IReadOnlyCollection<AbsolutePath> projectFiles);
 
     /// <summary>
     /// Checks (<paramref name="verifyOnly"/>) or applies the formatting and style rules the repository's .editorconfig sets for every project in

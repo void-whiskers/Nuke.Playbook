@@ -22,7 +22,7 @@ public class DotNetCliFormatOutputTests
     private IReadOnlyList<(LogEventLevel Level, string Message)> EventsOf(DotNetProject project, bool verifyOnly)
     {
         this._cli.CreateSolution(project.SolutionFile);
-        this._cli.AddProjectToSolution(project.SolutionFile, project.ProjectFile);
+        this._cli.AddProjectsToSolution(project.SolutionFile, [project.ProjectFile]);
         this._cli.Restore(project.SolutionFile);
         var sink = new ListSink();
         var original = Log.Logger;
