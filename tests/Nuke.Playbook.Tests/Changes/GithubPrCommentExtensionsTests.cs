@@ -381,8 +381,34 @@ public class GithubPrCommentExtensionsTests
         {
             var comment = summary.ToPrComment<GithubContent>(succeeding, [], [], [], "1.1.0-rc.1", imageScans: scans);
 
-            comment.Should().Contain("<summary>⚠️ Image Scanning</summary>").And.Contain("| ⚠️ `ghcr.io/org/web:1.1.0-rc.1` | 1 | - | - | - | - |").And.NotContain("CVE-2026-1").And.NotContain("{{");
+            comment.Should().Contain("<summary>⚠️ Image Scanning</summary>").And.Contain("| `web` | 🟥 1 Critical |").And.NotContain("CVE-2026-1").And.NotContain("{{");
         }
+    }
+
+    // the whole comment, with the image scans in it: between the testing section and the Octopus releases
+    [Fact]
+    public Task Github_ToPrComment_WhenSucceeding_WithImageScans_RendersTheSummaryTable()
+    {
+        var summary = new ReleaseNotesSummary { Notes = [], Components = [] };
+        var scans = new[]
+        {
+            new ImageScanSummary { Image = "ghcr.io/org/web:1.1.0-rc.1", Scanner = "Grype", Vulnerabilities = [new ImageVulnerability("CVE-2026-1", "High", "openssl", "3.0.1", "3.0.2"), new ImageVulnerability("CVE-2026-2", "Low", "zlib", "1.2", null)], DetailsLink = "https://github.com/o/r/runs/1", ReportLink = "https://github.com/o/r/actions/runs/9#artifacts" },
+            new ImageScanSummary { Image = "ghcr.io/org/api:1.1.0-rc.1", Scanner = "Grype", DetailsLink = "https://github.com/o/r/runs/2", ReportLink = "https://github.com/o/r/actions/runs/9#artifacts" },
+        };
+
+        return Verify(summary.ToPrComment<GithubContent>(isSucceeding: true, [], [], [], "[1.1.1-boop.42](https://example.com)", imageScans: scans), "md");
+    }
+
+    [Fact]
+    public Task Github_ToPrComment_WhenFailing_WithImageScans_RendersTheSummaryTableWithACrossOnTheImageThatFailedTheBuild()
+    {
+        var summary = new ReleaseNotesSummary { Notes = [], Components = [] };
+        var scans = new[]
+        {
+            new ImageScanSummary { Image = "ghcr.io/org/web:1.1.0-rc.1", Scanner = "Grype", Vulnerabilities = [new ImageVulnerability("CVE-2026-1", "Critical", "openssl", "3.0.1", "3.0.2")], FailedBuild = true, DetailsLink = "https://github.com/o/r/runs/1" },
+        };
+
+        return Verify(summary.ToPrComment<GithubContent>(isSucceeding: false, [], [], [], "[1.1.1-boop.42](https://example.com)", imageScans: scans), "md");
     }
 
     [Fact]

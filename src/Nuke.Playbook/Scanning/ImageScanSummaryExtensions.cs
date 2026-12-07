@@ -14,7 +14,7 @@ internal static class ImageScanSummaryExtensions
 
     /// <summary>
     /// Renders a "#### {title}" heading and the result of every scan. When nothing was found anywhere it is a big tick and the images that were scanned. Otherwise
-    /// it is a table with a row for each image and a column for each severity, with how many there are of it, and where the full list is (the image's check, and the
+    /// it is a table with a row for each image, named by its short name, and one column of coloured blocks with how many there are of each severity, and where the full list is (the image's check, and the
     /// build's artifacts): the list itself is not in the comment, which has a size limit that a long list would pass. Empty (no heading either) when nothing was scanned.
     /// </summary>
     public static string ToMarkdown(this IReadOnlyCollection<ImageScanSummary> scans, string title)
@@ -33,7 +33,7 @@ internal static class ImageScanSummaryExtensions
         {
             sb.AppendLine("### ✅ No vulnerabilities found");
             sb.AppendLine();
-            sb.AppendLine(string.Join(", ", scans.Select(s => $"`{s.Image}`").Distinct(StringComparer.Ordinal)) + $" scanned with {string.Join(", ", scans.Select(s => s.Scanner).Distinct(StringComparer.Ordinal))}.");
+            sb.AppendLine(string.Join(", ", scans.Select(s => $"`{ShortName(s.Image)}`").Distinct(StringComparer.Ordinal)) + $" scanned with {string.Join(", ", scans.Select(s => s.Scanner).Distinct(StringComparer.Ordinal))}.");
             return sb.ToString().TrimEnd();
         }
 
@@ -86,24 +86,49 @@ internal static class ImageScanSummaryExtensions
             }
         }
 
-        return new ImageScanCheck($"Image scan: {scan.Image}", title, summary, text.ToString().TrimEnd(), conclusion);
+        return new ImageScanCheck($"Image scan: {ShortName(scan.Image)}", title, summary, text.ToString().TrimEnd(), conclusion);
     }
 
+    // the name of the image without its registry, organisation and tag (ghcr.io/org/dotnet-base-8:1.2.0-rc.1 is dotnet-base-8): a check's name is shown in a list, the
+    // tag is the build's own version, and only the images the build changed are scanned
+    internal static string ShortName(string image)
+    {
+        var name = image;
+        var digest = name.IndexOf('@', StringComparison.Ordinal);
+        if (digest >= 0)
+        {
+            name = name[..digest];
+        }
+
+        name = name[(name.LastIndexOf('/') + 1)..];
+        var tag = name.IndexOf(':', StringComparison.Ordinal);
+        return tag >= 0 ? name[..tag] : name;
+    }
+
+    // one column of coloured blocks, each with how many there are of a severity and its name, so how bad an image is shows at a glance; an image is only named by its
+    // short name, and the row says only what the check and the report do not: a cross when what was found failed the build
     private static void AppendSummary(StringBuilder sb, IReadOnlyCollection<ImageScanSummary> scans)
     {
-        var severities = _severityOrder.Where(severity => !string.Equals(severity, "Unknown", StringComparison.Ordinal) || scans.Any(s => s.Counts().ContainsKey("Unknown"))).ToArray();
         var withDetails = scans.Any(s => s.DetailsLink != null);
-        sb.AppendLine(CultureInfo.InvariantCulture, $"| Image | {string.Join(" | ", severities)} |{(withDetails ? " Details |" : string.Empty)}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"| --- |{string.Concat(severities.Select(_ => " ---: |"))}{(withDetails ? " --- |" : string.Empty)}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| Image | Vulnerabilities |{(withDetails ? " |" : string.Empty)}");
+        sb.AppendLine(CultureInfo.InvariantCulture, $"| --- | --- |{(withDetails ? " --- |" : string.Empty)}");
         foreach (var scan in scans)
         {
-            var counts = scan.Counts();
-            var cells = string.Join(" | ", severities.Select(severity => counts.TryGetValue(severity, out var count) && count > 0 ? count.ToString(CultureInfo.InvariantCulture) : "-"));
-            var details = withDetails ? $" {(scan.DetailsLink != null ? $"[the list]({scan.DetailsLink})" : "-")} |" : string.Empty;
-            sb.AppendLine(CultureInfo.InvariantCulture, $"| {(scan.Total() == 0 ? "✅" : "⚠️")} `{scan.Image}` | {cells} |{details}");
+            var details = withDetails ? $" {(scan.DetailsLink != null ? $"[list]({scan.DetailsLink})" : string.Empty)} |" : string.Empty;
+            sb.AppendLine(CultureInfo.InvariantCulture, $"| {(scan.FailedBuild ? "❌ " : string.Empty)}`{ShortName(scan.Image)}` | {Blocks(scan)} |{details}");
         }
 
         sb.AppendLine();
+    }
+
+    private static string Blocks(ImageScanSummary scan)
+    {
+        var counts = scan.Counts();
+        var blocks = _severityOrder
+            .Select(severity => (Severity: severity, Count: counts.Where(c => string.Equals(c.Key, severity, StringComparison.OrdinalIgnoreCase)).Sum(c => c.Value)))
+            .Where(b => b.Count > 0)
+            .Select(b => string.Create(CultureInfo.InvariantCulture, $"{Emoji(b.Severity)} {b.Count} {b.Severity}"));
+        return scan.Total() == 0 ? "✅ None" : string.Join(" · ", blocks);
     }
 
     internal static int Rank(string severity)
@@ -119,7 +144,8 @@ internal static class ImageScanSummaryExtensions
             "High" => "🟧",
             "Medium" => "🟨",
             "Low" => "🟦",
-            _ => "⬜",
+            "Negligible" => "⬜",
+            _ => "⬛",
         };
 
     // the advisory a vulnerability's identifier names, where there is a page for it

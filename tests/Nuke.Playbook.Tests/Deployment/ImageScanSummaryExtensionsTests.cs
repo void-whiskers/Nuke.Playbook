@@ -20,7 +20,7 @@ public class ImageScanSummaryExtensionsTests
         var markdown = new[] { Clean("ghcr.io/org/web:1.1.0-rc.1"), Clean("ghcr.io/org/api:1.1.0-rc.1") }.ToMarkdown("Image Scanning");
 
         markdown.Should().StartWith("#### Image Scanning").And.Contain("### ✅ No vulnerabilities found")
-            .And.Contain("`ghcr.io/org/web:1.1.0-rc.1`").And.Contain("`ghcr.io/org/api:1.1.0-rc.1`").And.Contain("scanned with Grype");
+            .And.Contain("`web`, `api` scanned with Grype");
         markdown.Should().NotContain("|", "there is no table when there is nothing to list");
     }
 
@@ -35,21 +35,37 @@ public class ImageScanSummaryExtensionsTests
         }.ToMarkdown("Image Scanning");
 
         var lines = markdown.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
-        lines.Should().Contain("| Image | Critical | High | Medium | Low | Negligible |");
-        lines.Should().Contain("| ⚠️ `ghcr.io/org/web:1.1.0-rc.1` | 1 | 2 | - | - | - |");
-        lines.Should().Contain("| ⚠️ `ghcr.io/org/api:1.1.0-rc.1` | - | - | - | 1 | - |");
-        lines.Should().Contain("| ✅ `ghcr.io/org/worker:1.1.0-rc.1` | - | - | - | - | - |");
+        lines.Should().Contain("| Image | Vulnerabilities |");
+        lines.Should().Contain("| `web` | 🟥 1 Critical · 🟧 2 High |");
+        lines.Should().Contain("| `api` | 🟦 1 Low |");
+        lines.Should().Contain("| `worker` | ✅ None |");
+        markdown.Should().NotContain("ghcr.io", "an image is named by its short name: the tag is the build's own version");
         markdown.Should().NotContain("CVE-", "the list is in the check, not in a comment that has a size limit").And.NotContain("<details");
     }
 
     [Fact]
-    public void ToMarkdown_HasAnUnknownColumnOnlyWhenSomethingHasAnUnknownSeverity()
+    public void ToMarkdown_ShowsEachSeverityAsAColouredBlockWithItsCountAndName_WorstFirst_AndOnlyTheOnesThatThereAre()
     {
-        var without = new[] { Found("a:1", new ImageVulnerability("CVE-1", "High", "a", "1", null)) }.ToMarkdown("Image Scanning");
-        var with = new[] { Found("a:1", new ImageVulnerability("X-1", "Unknown", "a", "1", null)) }.ToMarkdown("Image Scanning");
+        var markdown = new[]
+        {
+            Found(
+                "a:1",
+                new ImageVulnerability("1", "Negligible", "a", "1", null),
+                new ImageVulnerability("2", "Unknown", "a", "1", null),
+                new ImageVulnerability("3", "Medium", "a", "1", null),
+                new ImageVulnerability("4", "Medium", "b", "1", null),
+                new ImageVulnerability("5", "Critical", "a", "1", null)),
+        }.ToMarkdown("Image Scanning");
 
-        without.Should().NotContain("| Unknown |");
-        with.Should().Contain("| Negligible | Unknown |");
+        markdown.Should().Contain("| `a` | 🟥 1 Critical · 🟨 2 Medium · ⬜ 1 Negligible · ⬛ 1 Unknown |");
+    }
+
+    [Fact]
+    public void ToMarkdown_MarksAnImageWhoseFindingsFailedTheBuildWithACross()
+    {
+        var markdown = new[] { Found("a:1", new ImageVulnerability("1", "Critical", "a", "1", "2")) with { FailedBuild = true }, Found("b:1", new ImageVulnerability("2", "High", "a", "1", null)) }.ToMarkdown("Image Scanning");
+
+        markdown.Should().Contain("| ❌ `a` | 🟥 1 Critical |").And.Contain("| `b` | 🟧 1 High |");
     }
 
     [Fact]
@@ -60,13 +76,13 @@ public class ImageScanSummaryExtensionsTests
             Found("a:1", new ImageVulnerability("CVE-1", "High", "a", "1", null)) with { DetailsLink = "https://github.com/o/r/runs/7", ReportLink = "https://github.com/o/r/actions/runs/9#artifacts" },
         }.ToMarkdown("Image Scanning");
 
-        markdown.Should().Contain("| Details |").And.Contain("[the list](https://github.com/o/r/runs/7)")
+        markdown.Should().Contain("| Image | Vulnerabilities | |").And.Contain("[list](https://github.com/o/r/runs/7)")
             .And.Contain("[artifacts of the run](https://github.com/o/r/actions/runs/9#artifacts)");
     }
 
     [Fact]
-    public void ToMarkdown_WithoutALinkToAList_HasNoDetailsColumn() =>
-        new[] { Found("a:1", new ImageVulnerability("CVE-1", "High", "a", "1", null)) }.ToMarkdown("Image Scanning").Should().NotContain("Details");
+    public void ToMarkdown_WithoutALinkToAList_HasNoColumnForIt() =>
+        new[] { Found("a:1", new ImageVulnerability("CVE-1", "High", "a", "1", null)) }.ToMarkdown("Image Scanning").Should().Contain("| Image | Vulnerabilities |\n").And.NotContain("[list]");
 
     [Fact]
     public void ForRecord_KeepsHowManyThereAreOfEachSeverityAndTheLinks_NotTheList()
@@ -82,7 +98,7 @@ public class ImageScanSummaryExtensionsTests
         recorded.Total().Should().Be(3);
         recorded.DetailsLink.Should().Be("https://x/1");
         recorded.ReportLink.Should().Be("https://x/2");
-        new[] { recorded }.ToMarkdown("Image Scanning").Should().Contain("| ⚠️ `a:1` | - | 2 | - | 1 | - |");
+        new[] { recorded }.ToMarkdown("Image Scanning").Should().Contain("| `a` | 🟧 2 High · 🟦 1 Low |");
     }
 
     [Fact]
@@ -97,7 +113,7 @@ public class ImageScanSummaryExtensionsTests
             new ImageVulnerability("CVE-2026-1", "Critical", "openssl", "3.0.1", "3.0.2"),
             new ImageVulnerability("GHSA-abcd-1234", "High", "Newtonsoft.Json", "12.0.1", "13.0.1")).ToCheck();
 
-        check.Name.Should().Be("Image scan: ghcr.io/org/web:1.1.0-rc.1");
+        check.Name.Should().Be("Image scan: web", "the name of the image, not its registry, organisation and tag");
         check.Title.Should().Be("⚠️ Grype: 3 vulnerabilities", "a warning, as GitHub has no amber for a finished check");
         check.Summary.Should().Contain("1 CRITICAL, 1 HIGH, 1 LOW");
         check.Conclusion.Should().Be(CheckRunConclusion.Neutral, "what is found is reported; the build is only failed when it was told which severity does that");
@@ -107,6 +123,17 @@ public class ImageScanSummaryExtensionsTests
         check.Text.IndexOf("Critical |", StringComparison.Ordinal).Should().BeLessThan(check.Text.IndexOf("High |", StringComparison.Ordinal));
         check.Text.IndexOf("High |", StringComparison.Ordinal).Should().BeLessThan(check.Text.IndexOf("Low |", StringComparison.Ordinal));
     }
+
+    [Theory]
+    [InlineData("ghcr.io/void-whiskers/dotnet-base-8:2.0.0-pull-33.3", "dotnet-base-8")]
+    [InlineData("ghcr.io/org/nuke-playbook-buildtest-console:1.2.0-rc.1", "nuke-playbook-buildtest-console")]
+    [InlineData("127.0.0.1:5000/org/app:1.0", "app")]
+    [InlineData("registry/org/app", "app")]
+    [InlineData("alpine:3.19", "alpine")]
+    [InlineData("ghcr.io/org/app@sha256:abcdef", "app")]
+    [InlineData("ghcr.io/org/app:1.0@sha256:abcdef", "app")]
+    public void ToCheck_NamesTheCheckForTheImage_WithoutItsRegistryOrganisationOrTag(string image, string name) =>
+        Clean(image).ToCheck().Name.Should().Be($"Image scan: {name}");
 
     [Fact]
     public void ToCheck_OfACleanImage_PassesWithATick()
@@ -139,4 +166,44 @@ public class ImageScanSummaryExtensionsTests
         check.Text.Should().Contain("more are in the scanner's full report");
         check.Summary.Should().Contain("2000 MEDIUM", "the summary counts all of them");
     }
+
+    private static ImageScanSummary[] Scans() =>
+    [
+        Found("ghcr.io/void-whiskers/nuke-playbook-buildtest-database-postgres:2.0.0-pull-33.3", new ImageVulnerability("GHSA-846f-f764-76mx", "High", "System.Security.Cryptography.Pkcs", "9.0.13", "9.0.21"))
+            with { DetailsLink = "https://github.com/void-whiskers/Nuke.Playbook/runs/1", ReportLink = "https://github.com/void-whiskers/Nuke.Playbook/actions/runs/9#artifacts" },
+        Found(
+            "ghcr.io/void-whiskers/dotnet-base-8:2.0.0-pull-33.3",
+            new ImageVulnerability("CVE-2026-5450", "Critical", "libc6", "2.36-9", "2.36-10"),
+            new ImageVulnerability("CVE-2025-6020", "High", "libpam0g", "1.5.2", null),
+            new ImageVulnerability("CVE-2026-100", "Medium", "zlib1g", "1.2.13", null),
+            new ImageVulnerability("CVE-2026-101", "Medium", "tar", "1.34", null),
+            new ImageVulnerability("CVE-2026-102", "Low", "bash", "5.2", null),
+            new ImageVulnerability("CVE-2026-103", "Negligible", "gzip", "1.12", null),
+            new ImageVulnerability("X-1", "Unknown", "sed", "4.9", null))
+            with { FailedBuild = true, DetailsLink = "https://github.com/void-whiskers/Nuke.Playbook/runs/2", ReportLink = "https://github.com/void-whiskers/Nuke.Playbook/actions/runs/9#artifacts" },
+        Clean("ghcr.io/void-whiskers/grate-base:2.0.0-pull-33.3") with { DetailsLink = "https://github.com/void-whiskers/Nuke.Playbook/runs/3", ReportLink = "https://github.com/void-whiskers/Nuke.Playbook/actions/runs/9#artifacts" },
+    ];
+
+    // the whole of the section, as it is in the comment
+    [Fact]
+    public Task ToMarkdown_OfSeveralImages_RendersTheTableOfColouredBlocks_WithTheChecksAndTheArtifactsLinked() => Verify(Scans().ToMarkdown("Image Scanning"), "md");
+
+    [Fact]
+    public Task ToMarkdown_AsItIsInTheVersioningPullRequest_FromTheRecordedCounts() => Verify(Scans().Select(s => s.ForRecord()).ToArray().ToMarkdown("Image Scanning"), "md");
+
+    [Fact]
+    public Task ToMarkdown_WhenEveryImageIsClean_RendersTheTick() =>
+        Verify(new[] { Clean("ghcr.io/org/web:1.1.0-rc.1"), Clean("ghcr.io/org/api:1.1.0-rc.1") }.ToMarkdown("Image Scanning"), "md");
+
+    // the whole of a check: what it is called, how it ended, and what it says
+    [Fact]
+    public Task ToCheck_OfAnImageThatFailedTheBuild_RendersTheListAsATable() => Verify(Render(Scans()[1].ToCheck()), "md");
+
+    [Fact]
+    public Task ToCheck_OfAnImageWithFindingsThatDidNotFailTheBuild_RendersTheListAsATable() => Verify(Render(Scans()[0].ToCheck()), "md");
+
+    [Fact]
+    public Task ToCheck_OfACleanImage_RendersATick() => Verify(Render(Scans()[2].ToCheck()), "md");
+
+    private static string Render(ImageScanCheck check) => $"{check.Name}\n{check.Conclusion}\n{check.Title}\n{check.Summary}\n\n{check.Text}";
 }

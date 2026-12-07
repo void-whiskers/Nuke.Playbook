@@ -148,7 +148,7 @@ public class DockerScanEndToEndTests
         check.Title.Should().StartWith("⚠️", "what was found but did not fail the build");
         check.Conclusion.Should().Be(Nuke.Playbook.Cli.CheckRunConclusion.Neutral);
         var comment = scenario.Fixture.Github.UpsertCommentCalls.Last().Body;
-        comment.Should().Contain("Image Scanning").And.Contain("| ⚠️ `").And.Contain("[the list](https://github.com/acme/lib/runs/1)").And.NotContain("CVE-2026-3", "the list is not in the comment");
+        comment.Should().Contain("Image Scanning").And.Contain("🟧 1 High").And.Contain("[list](https://github.com/acme/lib/runs/1)").And.NotContain("CVE-2026-3", "the list is not in the comment");
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public class DockerScanEndToEndTests
         result.ExitCode.Should().Be(0, result.Log);
         result.Log.Should().Contain("checks: write");
         var comment = scenario.Fixture.Github.UpsertCommentCalls.Last().Body;
-        comment.Should().Contain("| ⚠️ `").And.NotContain("[the list]");
+        comment.Should().Contain("🟧 1 High").And.NotContain("[list]");
     }
 
     [Fact]
@@ -203,7 +203,7 @@ public class DockerScanEndToEndTests
 
         result.ExitCode.Should().NotBe(0);
         scenario.Fixture.Github.CheckRuns.Should().ContainSingle().Which.Conclusion.Should().Be(Nuke.Playbook.Cli.CheckRunConclusion.Failure);
-        scenario.Fixture.Github.UpsertCommentCalls.Last().Body.Should().Contain("Image Scanning").And.Contain("| ⚠️ `");
+        scenario.Fixture.Github.UpsertCommentCalls.Last().Body.Should().Contain("Image Scanning").And.Contain("❌").And.Contain("🟥 1 Critical");
     }
 
     [Fact]
@@ -240,7 +240,7 @@ public class DockerScanEndToEndTests
         versioning.StatusOf("DockerImageChecks").Should().NotBe("Succeeded", "the versioning pull request scans nothing: it shows what the candidate found");
         scenario.Fixture.Github.CheckRuns.Should().ContainSingle("the versioning pull request makes no check of its own");
         var comment = scenario.Fixture.Github.UpsertCommentCalls.Last().Body;
-        comment.Should().Contain("Image Scanning").And.Contain("| ⚠️ `").And.Contain("| - | 1 | - | 1 | - |").And.Contain("[the list](https://github.com/acme/lib/runs/1)");
+        comment.Should().Contain("Image Scanning").And.Contain("🟧 1 High · 🟦 1 Low").And.Contain("[list](https://github.com/acme/lib/runs/1)");
     }
 
     [Fact]
