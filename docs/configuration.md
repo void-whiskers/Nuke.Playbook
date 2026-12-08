@@ -20,10 +20,18 @@ A local build changes nothing outside your machine unless you opt in. Each of th
 | `--localDockerPush` | Building and pushing images | `DockerRegistry`, `DockerOrg`, `DockerUsername`, `DockerToken` |
 | `--localNugetPush` | Pushing packages to the feed | `NugetFeed`, `NugetToken` |
 | `--localOctopus` | Creating Octopus releases and deployments | `OctopusUrl`, `OctopusToken` |
+| `--localDockerScan` | Scanning the docker images the build makes for vulnerabilities (only for a build that has a scanner, such as `IGrypeScanning`; CI always scans) | Docker, and the scanner image, which is pulled the first time |
 | `--localSbom` | Making software bills of materials, on whatever branch you are on (only for builds that ask for them with `WithSbom`; in CI they are only made for release candidates). The package is packed but not pushed unless `--localNugetPush` (or `--localOctopus` with Octopus) is also given | `docker` for the image bills, and the registry login for images this build did not change |
 
 Without a flag, the matching targets are skipped, and nothing reads the matching settings. A component that needs Docker (an executable, a database) is still planned, but its image is only
 named with the registry and org when a Docker target runs, so a local lint or compile on a machine without docker needs no registry.
+
+### Image scanning
+
+`DockerScanFailOn` (`none`, `negligible`, `low`, `medium`, `high` or `critical`, env `NUKE_DOCKERSCANFAILON`) is the least serious vulnerability, found in an image, that fails the build. Without it a critical vulnerability does, so adding a scanner can break a build
+that has one in an image: `none` only reports what is found, and a lower severity is stricter. Only a vulnerability that has a fix fails the build (the scan says "no fix yet" for the others, which
+are reported and nothing more), since a build cannot do anything about the rest. Whatever is found is in the pull request comment and in a check for each image, which is green when nothing was found, grey (with a warning in its title) when
+something was but it did not fail the build, and red when it did.
 
 ### Docker
 

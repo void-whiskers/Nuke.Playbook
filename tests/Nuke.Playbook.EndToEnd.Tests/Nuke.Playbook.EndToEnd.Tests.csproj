@@ -21,6 +21,7 @@
     <ProjectReference Include="..\..\src\Nuke.Playbook.Paket\Nuke.Playbook.Paket.csproj" />
     <ProjectReference Include="..\..\src\Nuke.Playbook.DotNet\Nuke.Playbook.DotNet.csproj" />
     <ProjectReference Include="..\..\src\Nuke.Playbook.Docker\Nuke.Playbook.Docker.csproj" />
+    <ProjectReference Include="..\..\src\Nuke.Playbook.Docker.Grype\Nuke.Playbook.Docker.Grype.csproj" />
     <ProjectReference Include="..\..\src\Nuke.Playbook.Octopus\Nuke.Playbook.Octopus.csproj" />
     <ProjectReference Include="..\..\src\Nuke.Playbook.Sql\Nuke.Playbook.Sql.csproj" />
     <ProjectReference Include="..\..\src\Nuke.Playbook.SqlServer\Nuke.Playbook.SqlServer.csproj" />

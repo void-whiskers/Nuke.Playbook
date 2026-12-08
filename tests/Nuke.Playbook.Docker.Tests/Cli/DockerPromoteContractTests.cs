@@ -52,14 +52,18 @@ public sealed class DockerPromoteContractTests
         var image = this.Image();
         var version = new VersionSet { Original = Version.Parse("1.0.0"), Updated = Version.Parse("1.1.0-rc.1") };
         var cli = new DockerCli(new SettingsProvider());
-        cli.BuildAndPush([new VersionedBuildItem<ApplicationImage> { Name = this._name, ItemFolder = (AbsolutePath)Path.GetDirectoryName(image.DockerFile)!, Version = version, Actions = [image] }]);
+        var candidate = new VersionedBuildItem<ApplicationImage> { Name = this._name, ItemFolder = (AbsolutePath)Path.GetDirectoryName(image.DockerFile)!, Version = version, Actions = [image] };
+        cli.BuildAndLoadForPush([candidate], null, provenance: true);
+        cli.PushLoaded([candidate]);
         this._sandbox.Tags(this.Repository).Should().NotContain(["1.1.0", "stable", "latest"], "only the candidate has been published, with the meta file's tags held back");
 
         var context = new FakeBuildContext
         {
             BuildItems = TestCore.Items(new VersionedBuildItem([image]) { Name = this._name, ItemFolder = (AbsolutePath)Path.GetDirectoryName(image.DockerFile)!, Version = version }),
         };
-        new DockerService(context, cli, new SettingsProvider(), new LocalBaseImageResolver(context), new System.IO.Abstractions.FileSystem()).Promote();
+        var fileSystem = new System.IO.Abstractions.FileSystem();
+        using var archives = new ImageArchives(context, cli, fileSystem);
+        new DockerService(context, cli, new SettingsProvider(), new LocalBaseImageResolver(context), fileSystem, archives, new StaticScanners(), new DockerScanSettings((Nuke.Playbook.Docker.Scanning.Severity?)null)).Promote();
 
         this._sandbox.Tags(this.Repository).Should().Contain(["1.1.0-rc.1", "1.1.0", "stable", "latest"]);
         this.Digest("1.1.0").Should().Be(this.Digest("1.1.0-rc.1"), "promoting does not build anything new");

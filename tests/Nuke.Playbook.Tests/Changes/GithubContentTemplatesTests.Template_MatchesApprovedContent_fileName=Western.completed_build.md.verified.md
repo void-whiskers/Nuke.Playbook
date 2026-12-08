@@ -12,6 +12,8 @@ Buy this rider a drink. Whole saloon's buying, actually - this one's on the hous
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Squash this PR when yer ready, partner.

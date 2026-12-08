@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Abstractions;
 using System.Text.RegularExpressions;
 using Nuke.Common.IO;
+using Nuke.Playbook.Exceptions;
 
 namespace Nuke.Playbook.DotNet.Internal.AssemblyInfo;
 

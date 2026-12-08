@@ -12,6 +12,8 @@ This is the kind of run they name space programs after. Somebody wake the direct
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Squash this PR when you're ready. Standing by.

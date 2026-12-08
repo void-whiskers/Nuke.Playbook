@@ -95,6 +95,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nuke.Playbook.Plugins.Tests
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nuke.Playbook.EndToEnd.Tests", "tests\Nuke.Playbook.EndToEnd.Tests\Nuke.Playbook.EndToEnd.Tests.csproj", "{BB45E664-8D49-451F-A10F-281F21F2FCA3}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nuke.Playbook.Docker.Grype", "src\Nuke.Playbook.Docker.Grype\Nuke.Playbook.Docker.Grype.csproj", "{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nuke.Playbook.Docker.Grype.Tests", "tests\Nuke.Playbook.Docker.Grype.Tests\Nuke.Playbook.Docker.Grype.Tests.csproj", "{599E82D8-9434-43B6-80F7-7CC9296A0AA9}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nuke.Playbook.EndToEnd.Harness", "tests\Nuke.Playbook.EndToEnd.Harness\Nuke.Playbook.EndToEnd.Harness.csproj", "{B49882EE-02F7-410D-B69B-9F7D73096E92}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nuke.Playbook.EndToEnd.Containers.Tests", "tests\Nuke.Playbook.EndToEnd.Containers.Tests\Nuke.Playbook.EndToEnd.Containers.Tests.csproj", "{3DB24A8C-1F6E-4F5D-A338-1398CE6E0AC9}"
@@ -539,6 +543,30 @@ Global
 		{3DB24A8C-1F6E-4F5D-A338-1398CE6E0AC9}.Release|x64.Build.0 = Release|Any CPU
 		{3DB24A8C-1F6E-4F5D-A338-1398CE6E0AC9}.Release|x86.ActiveCfg = Release|Any CPU
 		{3DB24A8C-1F6E-4F5D-A338-1398CE6E0AC9}.Release|x86.Build.0 = Release|Any CPU
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}.Debug|x64.Build.0 = Debug|Any CPU
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}.Debug|x86.Build.0 = Debug|Any CPU
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}.Release|x64.ActiveCfg = Release|Any CPU
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}.Release|x64.Build.0 = Release|Any CPU
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}.Release|x86.ActiveCfg = Release|Any CPU
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743}.Release|x86.Build.0 = Release|Any CPU
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9}.Debug|x64.Build.0 = Debug|Any CPU
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9}.Debug|x86.Build.0 = Debug|Any CPU
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9}.Release|x64.ActiveCfg = Release|Any CPU
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9}.Release|x64.Build.0 = Release|Any CPU
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9}.Release|x86.ActiveCfg = Release|Any CPU
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -580,5 +608,7 @@ Global
 		{BB45E664-8D49-451F-A10F-281F21F2FCA3} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{B49882EE-02F7-410D-B69B-9F7D73096E92} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{3DB24A8C-1F6E-4F5D-A338-1398CE6E0AC9} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{8ABFB4BB-05D5-4ED3-90FF-F0C52440B743} = {2E1483E4-2682-46C8-8648-E1611C34D96F}
+		{599E82D8-9434-43B6-80F7-7CC9296A0AA9} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 	EndGlobalSection
 EndGlobal

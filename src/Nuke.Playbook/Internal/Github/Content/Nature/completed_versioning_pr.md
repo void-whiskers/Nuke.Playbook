@@ -10,6 +10,8 @@ Watch closely. This part only happens once per release, and it happens quietly.
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 When you're ready, merge this PR (not a squash). The meadow will wait.

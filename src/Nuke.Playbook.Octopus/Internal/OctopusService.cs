@@ -7,6 +7,7 @@ using Nuke.Playbook.Component;
 using Nuke.Playbook.Component.Actions;
 using Nuke.Playbook.Context;
 using Nuke.Playbook.Deployment;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.File;
 using Nuke.Playbook.Nuget;
 using Nuke.Playbook.Nuget.Cli;

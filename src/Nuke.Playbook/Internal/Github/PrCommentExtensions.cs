@@ -2,6 +2,7 @@ using Nuke.Playbook.Changes;
 using Nuke.Playbook.Context;
 using Nuke.Playbook.Deployment;
 using Nuke.Playbook.File.Embedded;
+using Nuke.Playbook.Scanning;
 using Nuke.Playbook.Testing;
 using Nuke.Playbook.Versioning;
 
@@ -13,6 +14,7 @@ internal static class PrCommentExtensions
     private const string ComponentsPlaceholder = "{{Components}}";
     private const string TestingPlaceholder = "{{Testing}}";
     private const string OctopusReleasesPlaceholder = "{{OctopusReleases}}";
+    private const string ImageScansPlaceholder = "{{ImageScans}}";
     private const string BuildNumberPlaceholder = "{{BuildNumber}}";
     private const string OldBranchPlaceholder = "{{OldBranch}}";
     private const string NewBranchPlaceholder = "{{NewBranch}}";
@@ -51,7 +53,8 @@ internal static class PrCommentExtensions
         string buildNumber,
         IReadOnlyCollection<OctopusReleaseSummary>? octopusReleases = null,
         Tone tone = Tone.Regular,
-        BuildType buildType = BuildType.PullRequest)
+        BuildType buildType = BuildType.PullRequest,
+        IReadOnlyCollection<ImageScanSummary>? imageScans = null)
         where T : IEmbeddedResourceMarker
     {
         var template = EmbeddedResources.GetResource<T>(TemplateName(isSucceeding, buildType, tone));
@@ -72,11 +75,16 @@ internal static class PrCommentExtensions
         var releases = octopusReleases ?? [];
         var octopusBody = releases.ToMarkdown("Octopus Releases");
 
+        // only there when a scan was made, a tick when nothing was found
+        var scans = imageScans ?? [];
+        var scansHaveFindings = scans.Any(s => s.Vulnerabilities.Count > 0);
+
         return template
             .Replace(BuildNumberPlaceholder, buildNumber, StringComparison.Ordinal)
             .Replace(ReleaseNotesPlaceholder, WrapInDetails("Release Notes", "📋", open: true, notes.ToReleaseNotesMarkdown()), StringComparison.Ordinal)
             .Replace(ComponentsPlaceholder, WrapInDetails("Components", "📦", open: true, notes.ToComponentsMarkdown(includeArtifacts: false)), StringComparison.Ordinal)
             .Replace(TestingPlaceholder, WrapInDetails("Testing", StatusEmoji(testingHasIssues), testingHasIssues, testingBody), StringComparison.Ordinal)
+            .Replace(ImageScansPlaceholder, WrapInDetails("Image Scanning", StatusEmoji(scansHaveFindings), open: true, scans.ToMarkdown("Image Scanning")), StringComparison.Ordinal)
             .Replace(OctopusReleasesPlaceholder, WrapInDetails("Octopus Releases", "🐙", open: true, octopusBody), StringComparison.Ordinal);
     }
 

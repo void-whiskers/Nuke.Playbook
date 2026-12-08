@@ -12,6 +12,8 @@ Drinks are on the house tonight. Don't ask where the champagne came from.
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Squash this PR when you're ready, old sport.

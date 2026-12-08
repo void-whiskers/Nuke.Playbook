@@ -14,6 +14,8 @@ We recommend you enjoy this moment. It will not last, and something, somewhere, 
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Squash this PR when you're ready. Resistance is, as ever, futile.

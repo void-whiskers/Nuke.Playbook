@@ -10,6 +10,8 @@ Roll credits for real this time. This one's the finale.
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Merge this PR (not a squash) when you're ready. The city is counting on you.

@@ -8,6 +8,7 @@ using Nuke.Playbook.Component;
 using Nuke.Playbook.Component.Actions;
 using Nuke.Playbook.DotNet.Action;
 using Nuke.Playbook.DotNet.Internal;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.File.Registry;
 using Nuke.Playbook.Nuget;
 using Nuke.Playbook.TestHelpers;

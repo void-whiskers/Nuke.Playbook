@@ -52,6 +52,28 @@ public sealed class GitClientTests : IDisposable
         this._client.GetTagMessage("v1.0.0").Should().Be("Release 1.0.0 of Lib");
     }
 
+    // an argument can be 128 KiB at most on Linux, which is less than what the JSON of the tags can grow to
+    [Fact]
+    public void CreateTag_WithAMessageLargerThanAnArgumentCanBe_KeepsAllOfIt()
+    {
+        var message = string.Join('\n', Enumerable.Range(1, 6000).Select(i => $"  \"line{i}\": \"{new string('x', 60)}\","));
+        message.Length.Should().BeGreaterThan(300_000);
+
+        this._client.CreateTag("v1.0.0", message);
+
+        this._client.GetTagMessage("v1.0.0").Should().Be(message);
+    }
+
+    [Fact]
+    public void CreateTag_KeepsALineThatStartsWithAHashAndRunsOfBlankLines_AsTheyAre()
+    {
+        const string message = "{\n# not a comment\n\n\n\"a\": 1  \n}";
+
+        this._client.CreateTag("v1.0.0", message);
+
+        this._client.GetTagMessage("v1.0.0").Should().Be(message);
+    }
+
     [Fact]
     public void CreateTag_WithATarget_TagsThatCommitInsteadOfHead()
     {

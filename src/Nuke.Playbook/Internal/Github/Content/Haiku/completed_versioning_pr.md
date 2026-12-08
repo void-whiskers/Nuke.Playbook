@@ -16,6 +16,8 @@ Spring gives it a name
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Merge, do not squash,

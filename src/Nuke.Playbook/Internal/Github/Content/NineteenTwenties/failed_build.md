@@ -24,6 +24,8 @@ Here's what we salvaged from the raid:
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ---

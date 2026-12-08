@@ -5,6 +5,7 @@ using Nuke.Playbook.Context;
 using Nuke.Playbook.DotNet.EntityFramework.Cli;
 using Nuke.Playbook.DotNet.EntityFramework.Component;
 using Nuke.Playbook.DotNet.EntityFramework.Files;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.File.Embedded;
 using Nuke.Playbook.Sql;
 using Serilog;

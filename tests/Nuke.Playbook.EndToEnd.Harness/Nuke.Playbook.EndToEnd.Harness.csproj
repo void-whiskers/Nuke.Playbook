@@ -20,6 +20,7 @@
     <InternalsVisibleTo Include="Nuke.Playbook.EndToEnd.Containers.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Nuke.Playbook.Docker.Grype\Nuke.Playbook.Docker.Grype.csproj" />
     <ProjectReference Include="..\..\src\Nuke.Playbook\Nuke.Playbook.csproj" />
     <ProjectReference Include="..\..\src\Nuke.Playbook.Nuget\Nuke.Playbook.Nuget.csproj" />
     <ProjectReference Include="..\..\src\Nuke.Playbook.Paket\Nuke.Playbook.Paket.csproj" />

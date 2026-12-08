@@ -26,6 +26,8 @@ Here are the smouldering remains of what we do know about your build:
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ---

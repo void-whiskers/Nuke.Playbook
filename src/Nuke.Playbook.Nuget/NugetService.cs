@@ -2,6 +2,7 @@ using System.IO.Abstractions;
 using System.IO.Compression;
 using System.Xml.Linq;
 using Nuke.Common.IO;
+using Nuke.Playbook.Exceptions;
 using Serilog;
 using Version = Nuke.Playbook.Versioning.Version;
 

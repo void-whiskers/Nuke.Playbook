@@ -24,6 +24,8 @@ Here's what we found out on the trail:
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ---

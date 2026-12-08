@@ -104,8 +104,11 @@ public sealed class DockerCliTests : IDisposable
         var folder = Directory.CreateTempSubdirectory("sbom-test-").FullName;
         try
         {
-            var archive = (AbsolutePath)Path.Combine(folder, "image.tar");
-            var output = (AbsolutePath)Path.Combine(folder, "image.cdx.json");
+            // the archive and the file made from it are in different folders: the scanner is given the first read only, and writes to the second
+            var archive = (AbsolutePath)Path.Combine(folder, "images", "image.tar");
+            var output = (AbsolutePath)Path.Combine(folder, "sbom", "image.cdx.json");
+            Directory.CreateDirectory(archive.Parent);
+            Directory.CreateDirectory(output.Parent);
 
             this._cli.Save(this.Reference("1.2.3"), archive);
             this._cli.GenerateSbom(archive, output, this.Repository, "1.2.3");
@@ -158,27 +161,86 @@ public sealed class DockerCliTests : IDisposable
         build.Should().Throw<ProcessException>();
     }
 
-    [Fact]
-    public void BuildAndPush_PutsTheVersionAndTheBuildTimeTagsInTheRegistry_AndTheBuildCache()
+    private static readonly string _scratchDockerfile = Dockerfile.Replace("does-not-exist.invalid/none:1", "scratch", StringComparison.Ordinal);
+
+    // an image is built once, loaded, and then pushed: the way a build that checks the image before it pushes it does it
+    private void BuildLoadAndPush(VersionedBuildItem<ApplicationImage> image, bool provenance = true) =>
+        this.BuildLoadAndPush(image, null, provenance);
+
+    private void BuildLoadAndPush(VersionedBuildItem<ApplicationImage> image, Func<ApplicationImage, string?>? resolveLocalBase, bool provenance = true)
     {
-        this._cli.BuildAndPush([this.Image(Dockerfile.Replace("does-not-exist.invalid/none:1", "scratch", StringComparison.Ordinal))]);
+        this._cli.BuildAndLoadForPush([image], resolveLocalBase, provenance);
+        this._cli.PushLoaded([image]);
+    }
+
+    [Fact]
+    public void BuildAndLoadForPush_WritesTheBuildCacheToTheRegistry_AndPushesNothingElse()
+    {
+        this._cli.BuildAndLoadForPush([this.Image(_scratchDockerfile)], null, provenance: true);
+
+        this._sandbox.Tags(this.Repository).Should().Equal("cache");
+        Inspect(this.Reference("1.2.3"), "{{.Id}}").Should().StartWith("sha256:", "it is loaded, to be checked");
+    }
+
+    [Fact]
+    public void PushLoaded_PutsTheVersionAndTheBuildTimeTagsInTheRegistry_AndTheBuildCacheIsThere()
+    {
+        this.BuildLoadAndPush(this.Image(_scratchDockerfile));
 
         // not "extra", which the meta file lists: that is added when the candidate is promoted
         this._sandbox.Tags(this.Repository).Should().Equal("1.2.3", "cache", "sha-abc");
     }
 
     [Fact]
-    public void BuildAndPush_AttachesProvenanceToTheImage()
+    public void PushLoaded_PushesTheImageThatWasLoaded_NotAnotherBuildOfIt()
     {
-        this._cli.BuildAndPush([this.Image(Dockerfile.Replace("does-not-exist.invalid/none:1", "scratch", StringComparison.Ordinal))]);
+        var image = this.Image(_scratchDockerfile);
+        this._cli.BuildAndLoadForPush([image], null, provenance: true);
+        var loaded = Inspect(this.Reference("1.2.3"), "{{.Id}}");
+
+        this._cli.PushLoaded([image]);
+
+        Digest(this.Reference("1.2.3")).Should().Be(loaded, "the registry has the image that was scanned: the same index, with its attestation");
+        Digest(this.Reference("sha-abc")).Should().Be(loaded);
+    }
+
+    [Fact]
+    public void PushLoaded_AttachesTheProvenanceTheImageWasBuiltWith()
+    {
+        this.BuildLoadAndPush(this.Image(_scratchDockerfile));
 
         Provenance(this.Reference("1.2.3")).Should().Contain("\"SLSA\"");
     }
 
     [Fact]
+    public void PushLoaded_OfAnImageBuiltWithoutProvenance_PushesNone()
+    {
+        this.BuildLoadAndPush(this.Image(_scratchDockerfile), provenance: false);
+
+        Provenance(this.Reference("1.2.3")).Should().NotContain("\"SLSA\"");
+    }
+
+    [Fact]
+    public void PushLoaded_OfAnImageThatWasNeverBuilt_FailsRatherThanBuildingIt()
+    {
+        var push = () => this._cli.PushLoaded([this.Image(_scratchDockerfile)]);
+
+        push.Should().Throw<ProcessException>();
+        this._sandbox.Tags(this.Repository).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void UsesContainerdImageStore_SaysWhatTheDaemonKeepsItsImagesIn()
+    {
+        var driver = DockerSandbox.Docker("info --format \"{{.DriverStatus}}\"");
+
+        this._cli.UsesContainerdImageStore().Should().Be(driver.Contains("io.containerd", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Retag_GivesTheImageMoreTagsInTheRegistry_WithTheSameDigestAndProvenance()
     {
-        this._cli.BuildAndPush([this.Image(Dockerfile.Replace("does-not-exist.invalid/none:1", "scratch", StringComparison.Ordinal))]);
+        this.BuildLoadAndPush(this.Image(_scratchDockerfile));
 
         this._cli.Retag(this.Reference("1.2.3"), [this.Reference("1.3.0"), this.Reference("latest")]);
 
@@ -189,20 +251,12 @@ public sealed class DockerCliTests : IDisposable
     }
 
     [Fact]
-    public void BuildAndPush_PassesTheLocalBaseImageAsTheBaseImageBuildArg()
+    public void BuildAndLoadForPush_PassesTheLocalBaseImageAsTheBaseImageBuildArg()
     {
         // the Dockerfile's default base does not exist, so this only builds when the local base is passed over it
-        this._cli.BuildAndPush([this.Image()], image => "scratch");
+        this.BuildLoadAndPush(this.Image(), image => "scratch");
 
         this._sandbox.Tags(this.Repository).Should().Contain("1.2.3");
-    }
-
-    [Fact]
-    public void BuildAndPush_DoesNotLoadTheImageIntoTheDaemon()
-    {
-        this._cli.BuildAndPush([this.Image(Dockerfile.Replace("does-not-exist.invalid/none:1", "scratch", StringComparison.Ordinal))]);
-
-        DockerSandbox.Docker($"image inspect {this.Reference("1.2.3")}", ignoreFailure: true).Should().Contain("No such image");
     }
 
     [Fact]

@@ -165,7 +165,7 @@ public class PackageKindsEndToEndTests
         scenario.DotNet.Publishes.Should().ContainSingle().Which.Should().Be(scenario.Fixture.Root / ProjectFile);
         scenario.DotNet.Packs.Should().BeEmpty();
         scenario.Docker.BuiltAndLoaded.Should().ContainSingle();
-        scenario.Docker.BuiltAndPushed.Should().BeEmpty();
+        scenario.Docker.PushedLoaded.Should().BeEmpty();
         scenario.Docker.Pushed.Should().BeEmpty();
     }
 
@@ -173,14 +173,15 @@ public class PackageKindsEndToEndTests
     public void Executable_OnABuildServer_IsBuiltAndPushedAsAnApplicationImage()
     {
         using var scenario = Scenario(fixture: "PackageKinds/Executable");
-        scenario.PushBuild("feat/kinds").Expecting("DotNetPublish", "DockerBuildAppImages", "DockerPublishImages").ExpectingWork("dotnet: publish", "docker: build and push");
+        scenario.PushBuild("feat/kinds").Expecting("DotNetPublish", "DockerBuildAppImages", "DockerPublishImages").ExpectingWork("dotnet: publish", "docker: build and load", "docker: push");
 
         this.Build(scenario);
 
         scenario.DotNet.Publishes.Should().ContainSingle().Which.Should().Be(scenario.Fixture.Root / ProjectFile);
         scenario.DotNet.Packs.Should().BeEmpty();
         scenario.Docker.BuiltAndLoaded.Should().ContainSingle();
-        scenario.Docker.BuiltAndPushed.Should().ContainSingle("a build server publishes the image it built, with no flag");
+        scenario.Docker.PushedLoaded.Should().ContainSingle("a build server publishes the image it built, with no flag");
+        scenario.Docker.BuiltForPush.Should().ContainSingle().Which.Provenance.Should().BeTrue("what is pushed is what was built and loaded, with its provenance");
     }
 
     [Fact]

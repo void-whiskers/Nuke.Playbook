@@ -108,7 +108,7 @@ public class SettingsValidationEndToEndTests
 
         result.ExitCode.Should().Be(0, result.Log);
         scenario.Docker.BuiltAndLoaded.Should().BeEmpty();
-        scenario.Docker.BuiltAndPushed.Should().BeEmpty();
+        scenario.Docker.PushedLoaded.Should().BeEmpty();
         scenario.Docker.Pushed.Should().BeEmpty();
     }
 
@@ -124,7 +124,7 @@ public class SettingsValidationEndToEndTests
         result.ExitCode.Should().Be(0, result.Log);
         result.Log.Should().NotContain("Docker Setup has not been performed");
         scenario.Docker.BuiltAndLoaded.Should().BeEmpty();
-        scenario.Docker.BuiltAndPushed.Should().BeEmpty();
+        scenario.Docker.PushedLoaded.Should().BeEmpty();
     }
 
     [Fact]

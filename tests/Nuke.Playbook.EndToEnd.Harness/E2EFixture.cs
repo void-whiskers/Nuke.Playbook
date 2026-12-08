@@ -205,13 +205,8 @@ internal sealed partial class E2EFixture : IDisposable
 
             var log = AnsiColours().Replace(captured.ToString(), string.Empty);
 
-            // opt-in, for reading a run that passed: E2E_LOG_DIR=/some/dir dotnet test
-            var logDirectory = System.Environment.GetEnvironmentVariable("E2E_LOG_DIR");
-            if (!string.IsNullOrEmpty(logDirectory))
-            {
-                Directory.CreateDirectory(logDirectory);
-                System.IO.File.WriteAllText(Path.Combine(logDirectory, $"{DateTime.UtcNow:HHmmss.fff}-{typeof(T).Name}.log"), log);
-            }
+            // kept for reading a run that passed (see E2ELogs): the output of a test run only shows what failed
+            E2ELogs.Write(log, this.Output, typeof(T).Name);
 
             var result = new E2EResult(exitCode, log);
             this.VerifyExpectations(result);

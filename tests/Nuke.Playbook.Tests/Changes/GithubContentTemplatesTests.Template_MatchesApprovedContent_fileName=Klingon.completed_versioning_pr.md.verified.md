@@ -15,6 +15,8 @@ The warrior does not fight again today - it already won, in the last `-rc` campa
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Qapla'! Merge this PR (not a squash) when you're ready, warrior.

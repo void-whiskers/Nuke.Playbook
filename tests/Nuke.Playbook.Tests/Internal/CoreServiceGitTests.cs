@@ -4,6 +4,7 @@ using AwesomeAssertions;
 using Nuke.Playbook.Changes;
 using Nuke.Playbook.Component;
 using Nuke.Playbook.Context;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.File.Registry;
 using Nuke.Playbook.Internal;
 using Nuke.Playbook.Internal.Retry;

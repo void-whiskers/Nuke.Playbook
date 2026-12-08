@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Nuke.Playbook.Changes;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.Internal;
 using Octokit;
 using Serilog;
@@ -350,6 +351,33 @@ internal sealed class GithubClient : IGithubClient
         var client = this._clients.Create(gitHubToken);
 
         await client.PullRequest.Review.Create(repoParts[0], repoParts[1], prNumber, new PullRequestReviewCreate { Event = PullRequestReviewEvent.Approve }).ConfigureAwait(false);
+    }
+
+    public async Task<string> GetPullRequestHeadCommitAsync(string fullRepo, int prNumber, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var pr = await this._clients.Create(gitHubToken).PullRequest.Get(repoParts[0], repoParts[1], prNumber).ConfigureAwait(false);
+        return pr.Head.Sha;
+    }
+
+    public async Task<string> CreateCheckRunAsync(string fullRepo, string commit, string name, string title, string summary, string text, CheckRunConclusion conclusion, string gitHubToken)
+    {
+        var repoParts = fullRepo.Split('/');
+        var run = new NewCheckRun(name, commit)
+        {
+            Status = CheckStatus.Completed,
+            Conclusion = conclusion switch
+            {
+                CheckRunConclusion.Success => CheckConclusion.Success,
+                CheckRunConclusion.Failure => CheckConclusion.Failure,
+                _ => CheckConclusion.Neutral,
+            },
+            CompletedAt = DateTimeOffset.UtcNow,
+            Output = new NewCheckRunOutput(title, summary) { Text = text },
+        };
+
+        var created = await this._clients.Create(gitHubToken).Check.Run.Create(repoParts[0], repoParts[1], run).ConfigureAwait(false);
+        return created.HtmlUrl;
     }
 
     public async Task UpsertPrCommentAsync(string fullRepo, int prNumber, string body, string gitHubToken)
