@@ -1,0 +1,32 @@
+# MegaLinter configuration: https://megalinter.io/latest/config-file/
+#
+# The dotnet flavour, with the linters listed one by one, so that a new MegaLinter version cannot start failing pull requests with a linter
+# nobody chose. Not run here, for now:
+# - C# (CSHARP_*): the Nuke build lints it already (DotNetFormat, the analysers, warnings as errors), with the SDK in global.json and the
+#   Paket restore. CSharpier would also reformat against this repository's .editorconfig.
+# - ACTION_ZIZMOR and REPOSITORY_CHECKOV: to add together with the workflow hardening they ask for (actions pinned to commit SHAs, narrower
+#   tokens), so that turning them on does not fail every pull request.
+# - REPOSITORY_GRYPE, REPOSITORY_TRIVY, REPOSITORY_OSV_SCANNER: image and dependency scanning is being designed separately (issue #14).
+# - Spelling, link checking and copy-paste detection: to try once these are clean.
+ENABLE_LINTERS:
+  - ACTION_ACTIONLINT
+  - BASH_SHELLCHECK
+  - DOCKERFILE_HADOLINT
+  - JSON_V8R
+  - MARKDOWN_MARKDOWNLINT
+  - REPOSITORY_TRUFFLEHOG
+  - YAML_V8R
+  - YAML_YAMLLINT
+
+# The Dockerfiles here are named .dockerfile or <name>.dockerfile; MegaLinter's default patterns only match a capitalised "Dockerfile".
+DOCKERFILE_HADOLINT_FILE_NAMES_REGEX:
+  - "Containerfile"
+  - "(.*\\.)?[Dd]ockerfile"
+
+# Test fixtures and approved snapshots, the themed pull request comment templates, Roslyn's analyser release tracking, and restored or
+# generated files.
+FILTER_REGEX_EXCLUDE: '(^|/)(tests|\.paket|\.nuke/temp|\.build_temp)/|(^|/)src/Nuke\.Playbook/Internal/Github/Content/|AnalyzerReleases\.(Shipped|Unshipped)\.md$'
+
+APPLY_FIXES: none
+SHOW_ELAPSED_TIME: true
+FILEIO_REPORTER: false
