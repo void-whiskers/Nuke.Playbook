@@ -4,12 +4,14 @@
 name: megalinter
 
 on:
-  pull_request:
+  push:
     branches:
-      - 'release-*'
       - 'main'
       - 'master'
-      - 'develop'
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches:
+      - 'release-*'
   workflow_dispatch:
 
 # read-only: MegaLinter neither comments on pull requests nor pushes fixes; the results are in the job summary and the reports artifact
