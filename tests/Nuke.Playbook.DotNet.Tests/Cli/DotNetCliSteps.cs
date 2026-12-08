@@ -11,7 +11,7 @@ internal static class DotNetCliSteps
     public static void RestoreAndBuild(this DotNetCli cli, DotNetProject project)
     {
         cli.CreateSolution(project.SolutionFile);
-        cli.AddProjectToSolution(project.SolutionFile, project.ProjectFile);
+        cli.AddProjectsToSolution(project.SolutionFile, [project.ProjectFile]);
         cli.Restore(project.SolutionFile);
         cli.Build(project.SolutionFile, Release);
     }

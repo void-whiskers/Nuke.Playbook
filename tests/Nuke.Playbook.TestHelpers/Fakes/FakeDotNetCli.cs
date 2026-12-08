@@ -77,12 +77,15 @@ public sealed class FakeDotNetCli : IDotNetCli
         FakeLog.Did("dotnet", $"create solution {solutionPath.Name}");
     }
 
-    public void AddProjectToSolution(AbsolutePath solutionPath, AbsolutePath projectFile)
+    public void AddProjectsToSolution(AbsolutePath solutionPath, IReadOnlyCollection<AbsolutePath> projectFiles)
     {
         ArgumentNullException.ThrowIfNull(solutionPath);
-        ArgumentNullException.ThrowIfNull(projectFile);
-        this._projectsAddedToSolution.Add((solutionPath, projectFile));
-        FakeLog.Did("dotnet", $"add {projectFile.Name} to {solutionPath.Name}");
+        ArgumentNullException.ThrowIfNull(projectFiles);
+        foreach (var projectFile in projectFiles)
+        {
+            this._projectsAddedToSolution.Add((solutionPath, projectFile));
+            FakeLog.Did("dotnet", $"add {projectFile.Name} to {solutionPath.Name}");
+        }
     }
 
     public void Restore(AbsolutePath solutionPath)
