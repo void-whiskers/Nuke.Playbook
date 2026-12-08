@@ -71,5 +71,5 @@ if (Test-Path env:NUKE_ENTERPRISE_TOKEN) {
 }
 
 ExecSafe { & $env:DOTNET_EXE tool restore }
-ExecSafe { & $env:DOTNET_EXE build $BuildProjectFile /nodeReuse:false /p:UseSharedCompilation=false -nologo -clp:NoSummary --verbosity quiet }
+ExecSafe { & $env:DOTNET_EXE build $BuildProjectFile /nodeReuse:false /p:UseSharedCompilation=false /p:PlaybookBootstrap=true -nologo -clp:NoSummary --verbosity quiet }
 ExecSafe { & $env:DOTNET_EXE run --project $BuildProjectFile --no-build -- $BuildArguments }
