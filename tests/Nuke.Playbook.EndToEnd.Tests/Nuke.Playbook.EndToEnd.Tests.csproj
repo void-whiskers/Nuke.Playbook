@@ -28,6 +28,7 @@
     <ProjectReference Include="..\..\src\Nuke.Playbook.Postgres\Nuke.Playbook.Postgres.csproj" />
     <!-- the end-to-end builds get their plugin registration from the generator, as a real build does -->
     <ProjectReference Include="..\..\src\Nuke.Playbook.Generators\Nuke.Playbook.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\Nuke.Playbook.EndToEnd.Harness\Nuke.Playbook.EndToEnd.Harness.csproj" />
     <ProjectReference Include="..\Nuke.Playbook.TestHelpers\Nuke.Playbook.TestHelpers.csproj" />
   </ItemGroup>
   <ItemGroup>

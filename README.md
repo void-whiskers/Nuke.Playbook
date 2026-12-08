@@ -63,6 +63,11 @@ contents = 'Library'
 | [Azure DevOps](docs/azure-devops.md) | What the release flow does not do on Azure DevOps, and what to do by hand |
 | [Developing Nuke.Playbook](docs/development.md) | Repository layout, building, the test suites, conventions |
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: see [Contributing](CONTRIBUTING.md). Report security problems privately, as [SECURITY.md](SECURITY.md) describes. Everyone taking part
+follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Status
 
 Under active development. GitHub Actions is the supported CI host; Azure DevOps builds run but several release features are not implemented, and are not planned soon

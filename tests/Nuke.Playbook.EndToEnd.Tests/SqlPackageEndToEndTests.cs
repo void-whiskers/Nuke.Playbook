@@ -1,7 +1,8 @@
 using System;
 using AwesomeAssertions;
 using Nuke.Playbook.Docker.Cli;
-using Nuke.Playbook.EndToEnd.Tests.Fakes;
+using Nuke.Playbook.EndToEnd.Harness;
+using Nuke.Playbook.EndToEnd.Harness.Fakes;
 using Nuke.Playbook.TestHelpers.Fakes;
 using Xunit;
 using Xunit.Abstractions;

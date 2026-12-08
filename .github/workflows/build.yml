@@ -63,13 +63,31 @@ jobs:
         uses: docker/setup-buildx-action@v3
         with:
           driver: docker
+      # The images the sql verification and the tests start, pulled in the background while the build compiles, so they
+      # are there when they are first run (the SQL Server image alone took ~22s to pull). A failed or unfinished pull costs
+      # nothing: whoever starts the container pulls it. Keep the list in step with SqlServerEngine.DefaultImage,
+      # PostgresEngine.DefaultImage, Grate.Base, and the registry and feed images in the tests.
+      - name: 'Pull the test images in the background'
+        run: |
+          for image in \
+            mcr.microsoft.com/mssql/server:2025-CU7-ubuntu-22.04 \
+            postgres:16 \
+            erikbra/grate:2.1.5 \
+            registry:2 \
+            bagetter/bagetter@sha256:ed12b9450c7fe97df7d18b0ade1e7737abbfc865807e0ff7d5f3535860266241; do
+            nohup docker pull --quiet "$image" > /dev/null 2>&1 &
+          done
+      # Paket keeps the versions in paket.lock, not in the project files, so the lock file and the tool manifest are
+      # part of the key. On a miss the newest cache is restored and the new one saved with what was added.
       - name: 'Cache: .nuke/temp, ~/.nuget/packages'
         uses: actions/cache@v4
         with:
           path: |
             .nuke/temp
             ~/.nuget/packages
-          key: ${{ runner.os }}-${{ hashFiles('**/global.json', '**/*.csproj', '**/Directory.Packages.props') }}
+          key: ${{ runner.os }}-${{ hashFiles('**/global.json', '**/*.csproj', '**/Directory.Packages.props', 'paket.dependencies', 'paket.lock', '.config/dotnet-tools.json') }}
+          restore-keys: |
+            ${{ runner.os }}-
       - name: 'Run the build '
         run: ./build.sh
         env:

@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using AwesomeAssertions;
+using Nuke.Playbook.EndToEnd.Harness;
 using Nuke.Playbook.TestHelpers.Fakes;
 using Xunit;
 using Xunit.Abstractions;
