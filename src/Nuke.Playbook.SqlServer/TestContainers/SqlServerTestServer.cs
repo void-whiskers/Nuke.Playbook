@@ -57,8 +57,18 @@ internal sealed class SqlServerTestServer : ISqlTestServer
         }.ConnectionString;
     }
 
+    // What grate connects to the database it migrates with. Before it creates a database, grate checks whether it exists by opening a connection to it,
+    // and SqlClient treats the answer, error 4060 "cannot open database", as transient: by default it waits 10s and tries once more (ConnectRetryCount),
+    // then blocks the connection pool for 5s (PoolBlockingPeriod), which grate's wait for the database it has just created sits out. Together they cost
+    // 16s each time a database is first created. ConnectRetryCount=0 also stops SqlClient reconnecting a dropped idle connection, which a server on the
+    // build's own Docker network has no reason to drop.
     public string CreateDatabaseConnectionString(string databaseName) =>
-        new SqlConnectionStringBuilder(this.AdminConnectionString) { InitialCatalog = databaseName }.ConnectionString;
+        new SqlConnectionStringBuilder(this.AdminConnectionString)
+        {
+            InitialCatalog = databaseName,
+            ConnectRetryCount = 0,
+            PoolBlockingPeriod = PoolBlockingPeriod.NeverBlock,
+        }.ConnectionString;
 
     public DbConnection CreateHostConnection(string databaseName)
     {
