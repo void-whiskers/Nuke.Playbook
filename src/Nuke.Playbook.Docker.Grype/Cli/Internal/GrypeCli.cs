@@ -2,6 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 using Nuke.Common.IO;
 using Nuke.Common.Tooling;
 using Nuke.Common.Tools.Docker;
+using Nuke.Playbook.Exceptions;
 
 namespace Nuke.Playbook.Docker.Grype.Cli.Internal;
 

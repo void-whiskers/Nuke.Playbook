@@ -5,7 +5,7 @@ using System.Reflection;
 using System.Threading;
 using Xunit.Abstractions;
 
-namespace Nuke.Playbook.EndToEnd.Tests;
+namespace Nuke.Playbook.EndToEnd.Harness;
 
 /// <summary>
 /// Keeps the log of every build the end-to-end tests run, as a file named for the test that ran it. The logs of the tests that pass are the ones nobody reads and everybody

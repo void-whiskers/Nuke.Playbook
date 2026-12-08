@@ -6,6 +6,7 @@ using Nuke.Playbook.Docker.Actions;
 using Nuke.Playbook.Docker.Cli;
 using Nuke.Playbook.Docker.DockerFile;
 using Nuke.Playbook.Docker.Scanning;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.Sbom;
 using Nuke.Playbook.Scanning;
 using Nuke.Playbook.Versioning;

@@ -7,6 +7,7 @@ using System.Xml.XPath;
 using Nuke.Common.IO;
 using Nuke.Playbook.DotNet.Action;
 using Nuke.Playbook.DotNet.Internal.AssemblyInfo;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.File.Registry;
 using Serilog;
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Nuke.Playbook.Docker.Scanning;
+using Nuke.Playbook.Exceptions;
 
 namespace Nuke.Playbook.Docker.Grype;
 

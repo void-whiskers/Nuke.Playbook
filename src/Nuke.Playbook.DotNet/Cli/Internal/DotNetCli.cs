@@ -6,6 +6,7 @@ using Nuke.Common.Tooling;
 using Nuke.Common.Tools.DotNet;
 using Nuke.Common.Utilities;
 using Nuke.Playbook.DotNet.Action;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.Sbom;
 using Serilog;
 

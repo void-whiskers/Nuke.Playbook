@@ -1,4 +1,4 @@
-namespace Nuke.Playbook;
+namespace Nuke.Playbook.Exceptions;
 
 /// <summary>Base for failures the build reports to the user, as opposed to bugs in the build.</summary>
 public class PlaybookException : Exception

@@ -6,6 +6,7 @@ using AwesomeAssertions;
 using Nuke.Common.IO;
 using Nuke.Common.Tools.Docker;
 using Nuke.Playbook.Docker.Grype.Cli.Internal;
+using Nuke.Playbook.Exceptions;
 using Xunit;
 
 namespace Nuke.Playbook.Docker.Grype.Tests.Cli;

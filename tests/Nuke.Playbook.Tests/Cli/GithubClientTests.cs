@@ -4,6 +4,7 @@ using NSubstitute;
 using NSubstitute.ExceptionExtensions;
 using Nuke.Playbook.Cli;
 using Nuke.Playbook.Cli.Internal;
+using Nuke.Playbook.Exceptions;
 using Octokit;
 using Octokit.Internal;
 

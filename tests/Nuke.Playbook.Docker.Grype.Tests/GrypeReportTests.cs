@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using AwesomeAssertions;
 using Nuke.Playbook.Docker.Scanning;
+using Nuke.Playbook.Exceptions;
 using Xunit;
 
 namespace Nuke.Playbook.Docker.Grype.Tests;

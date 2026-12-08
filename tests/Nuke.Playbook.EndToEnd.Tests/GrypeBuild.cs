@@ -1,6 +1,7 @@
 using Nuke.Playbook.Docker;
 using Nuke.Playbook.Docker.Grype;
 using Nuke.Playbook.DotNet;
+using Nuke.Playbook.EndToEnd.Harness;
 
 namespace Nuke.Playbook.EndToEnd.Tests;
 

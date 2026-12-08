@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Nuke.Playbook.Exceptions;
 using Version = Nuke.Playbook.Versioning.Version;
 
 namespace Nuke.Playbook.Sbom;

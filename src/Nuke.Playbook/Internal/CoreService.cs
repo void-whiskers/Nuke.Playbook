@@ -12,6 +12,7 @@ using Nuke.Playbook.Component;
 using Nuke.Playbook.Component.Actions;
 using Nuke.Playbook.Context;
 using Nuke.Playbook.Customisation.Art;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.Extension;
 using Nuke.Playbook.File.Registry;
 using Nuke.Playbook.Internal.Github;

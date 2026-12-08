@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Nuke.Playbook.Changes;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.Internal;
 using Octokit;
 using Serilog;

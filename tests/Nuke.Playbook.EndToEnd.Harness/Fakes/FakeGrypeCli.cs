@@ -3,7 +3,7 @@ using Nuke.Common.IO;
 using Nuke.Playbook.Docker.Grype.Cli;
 using Nuke.Playbook.TestHelpers.Fakes;
 
-namespace Nuke.Playbook.EndToEnd.Tests.Fakes;
+namespace Nuke.Playbook.EndToEnd.Harness.Fakes;
 
 /// <summary>Answers a scan with the report a test gives it, rather than running Grype.</summary>
 internal sealed class FakeGrypeCli : IGrypeCli

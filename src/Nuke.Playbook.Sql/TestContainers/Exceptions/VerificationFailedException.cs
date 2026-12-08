@@ -1,3 +1,5 @@
+using Nuke.Playbook.Exceptions;
+
 namespace Nuke.Playbook.Sql.TestContainers.Exceptions;
 
 internal class VerificationFailedException : PlaybookException

@@ -10,6 +10,7 @@ using Nuke.Playbook.Docker.Cli;
 using Nuke.Playbook.Docker.DockerFile;
 using Nuke.Playbook.Docker.Internal;
 using Nuke.Playbook.Docker.Scanning;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.Scanning;
 using Nuke.Playbook.TestHelpers;
 using Nuke.Playbook.TestHelpers.Fakes;

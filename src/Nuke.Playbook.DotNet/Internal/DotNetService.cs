@@ -13,6 +13,7 @@ using Nuke.Playbook.DotNet.Action;
 using Nuke.Playbook.DotNet.Cli;
 using Nuke.Playbook.DotNet.Files.Test;
 using Nuke.Playbook.DotNet.Meta;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.File;
 using Nuke.Playbook.File.Embedded;
 using Nuke.Playbook.File.Registry;

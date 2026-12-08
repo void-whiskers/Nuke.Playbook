@@ -1,4 +1,4 @@
-namespace Nuke.Playbook;
+namespace Nuke.Playbook.Exceptions;
 
 /// <summary>The release workflow cannot continue from the repository's current state.</summary>
 public sealed class ReleaseWorkflowException : PlaybookException

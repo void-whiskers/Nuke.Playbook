@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using Nuke.Playbook.Docker.Scanning;
 using Nuke.Playbook.TestHelpers.Fakes;
 
-namespace Nuke.Playbook.EndToEnd.Tests.Fakes;
+namespace Nuke.Playbook.EndToEnd.Harness.Fakes;
 
 /// <summary>A scanner that finds what the test says it finds in every image.</summary>
 internal sealed class FakeDockerScanner : IDockerScanner
