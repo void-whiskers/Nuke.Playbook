@@ -20,7 +20,7 @@ public class DotNetCliTests
 
     private static string Built(DotNetProject project, string configuration = Release) =>
         Path.Combine(project.Folder, "bin", configuration, DotNetProject.Framework, "Lib.dll");
-  
+
     private void RestoreAndBuild(DotNetProject project)
     {
         this._cli.CreateSolution(project.SolutionFile);
