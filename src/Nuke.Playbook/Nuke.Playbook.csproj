@@ -30,8 +30,9 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Nuke.Playbook.Tests" />
-    <!-- the end-to-end tests run whole builds with fakes in place of git and GitHub, which they register through an internal hook -->
+    <!-- the end-to-end tests and their harness run whole builds with fakes in place of git and GitHub, which they register through an internal hook -->
     <InternalsVisibleTo Include="Nuke.Playbook.EndToEnd.Tests" />
+    <InternalsVisibleTo Include="Nuke.Playbook.EndToEnd.Harness" />
     <!-- the shared test helpers read the meta files and make the build items the way the build does, and hand out the file registry and build items collection: none of it should be public -->
     <InternalsVisibleTo Include="Nuke.Playbook.TestHelpers" />
   </ItemGroup>

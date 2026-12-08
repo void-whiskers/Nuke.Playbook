@@ -1,11 +1,15 @@
 <Project>
     <PropertyGroup>
         <LangVersion>latest</LangVersion>
-        <PackageProjectUrl>https://github.com/somecomapny/somerepo</PackageProjectUrl>
-        <Copyright>Copyright © 2019</Copyright>
+        <!-- package and assembly metadata for every project except build/, whose own Directory.Build.props does not import this one; matches LICENSE -->
+        <PackageProjectUrl>https://github.com/void-whiskers/Nuke.Playbook</PackageProjectUrl>
+        <RepositoryUrl>https://github.com/void-whiskers/Nuke.Playbook</RepositoryUrl>
+        <RepositoryType>git</RepositoryType>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <Copyright>Copyright © 2026 void-whiskers</Copyright>
         <IsRoslynComponent>true</IsRoslynComponent>
-        <Company>SomeCompany</Company>
-        <Authors>Some Developers</Authors>
+        <Company>void-whiskers</Company>
+        <Authors>void-whiskers</Authors>
         <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
         <NoDefaultLaunchSettingsFile>true</NoDefaultLaunchSettingsFile>
         <Nullable>enable</Nullable>
@@ -32,6 +36,12 @@
         -->
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
         <WarningsNotAsErrors>$(WarningsNotAsErrors);CS0618;CS0612;CS0672</WarningsNotAsErrors>
+        <!--
+        build.sh and build.ps1 compile the build project, and through its references every library here, before Nuke starts (PlaybookBootstrap is
+        set on that one command). DotNetCompile then compiles and analyses the same code again, so the first compile skips the analysers: it only
+        has to produce the build. Source generators still run. The build project does not import this file and keeps its own analysers.
+        -->
+        <RunAnalyzers Condition="'$(PlaybookBootstrap)' == 'true'">false</RunAnalyzers>
         <NuGetAudit>true</NuGetAudit>
         <NuGetAuditMode>all</NuGetAuditMode> <!-- transitive packages too: the vulnerable ones here arrive via Nuke.Common -->
         <NuGetAuditLevel>high</NuGetAuditLevel>

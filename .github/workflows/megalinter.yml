@@ -1,0 +1,44 @@
+# MegaLinter lints what the Nuke build does not: workflows, YAML and JSON (against their schemas), Markdown, shell scripts and Dockerfiles,
+# and it looks for verified secrets. The linters it runs, and why the C# ones are not among them, are in .mega-linter.yml.
+# A pull request lints only the files it changes. Run the workflow by hand to lint the whole repository.
+name: megalinter
+
+on:
+  pull_request:
+    branches:
+      - 'release-*'
+      - 'main'
+      - 'master'
+      - 'develop'
+  workflow_dispatch:
+
+# read-only: MegaLinter neither comments on pull requests nor pushes fixes; the results are in the job summary and the reports artifact
+permissions:
+  contents: read
+
+concurrency:
+  group: megalinter-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  megalinter:
+    name: MegaLinter
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # the whole history, so that a pull request's files can be compared with its base branch
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 'MegaLinter (dotnet flavour)'
+        uses: oxsecurity/megalinter/flavors/dotnet@f2fe8c1cba37091848df3e524066c8c23ef353ed  # v10.2.0
+        env:
+          VALIDATE_ALL_CODEBASE: ${{ github.event_name == 'workflow_dispatch' }}
+          DEFAULT_BRANCH: ${{ github.base_ref || github.event.repository.default_branch }}
+      - name: 'Upload the MegaLinter reports'
+        if: success() || failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: megalinter-reports
+          path: megalinter-reports
+          retention-days: 14
