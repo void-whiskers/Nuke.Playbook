@@ -3,6 +3,7 @@ using System.Linq;
 using System.Net;
 using AwesomeAssertions;
 using Nuke.Playbook.Cli;
+using Nuke.Playbook.EndToEnd.Harness;
 using Nuke.Playbook.TestHelpers.Fakes;
 using Octokit;
 using Xunit;

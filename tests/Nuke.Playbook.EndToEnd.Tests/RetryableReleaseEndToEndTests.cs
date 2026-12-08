@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net.Http;
 using AwesomeAssertions;
 using Nuke.Playbook.Cli;
+using Nuke.Playbook.EndToEnd.Harness;
 using Xunit;
 using Xunit.Abstractions;
 

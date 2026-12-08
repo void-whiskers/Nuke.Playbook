@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using AwesomeAssertions;
 using Nuke.Playbook.Changes;
+using Nuke.Playbook.EndToEnd.Harness;
 using Xunit;
 using Xunit.Abstractions;
 
