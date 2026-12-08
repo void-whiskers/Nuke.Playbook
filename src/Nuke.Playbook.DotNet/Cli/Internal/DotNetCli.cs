@@ -250,8 +250,16 @@ internal sealed class DotNetCli : IDotNetCli
         DotNetTasks.DotNet($"new sln -n {solutionPath.NameWithoutExtension} -o {solutionPath.Parent} --format sln", logOutput: false, logInvocation: false);
     }
 
-    public void AddProjectToSolution(AbsolutePath solutionPath, AbsolutePath projectFile)
+    // `dotnet sln add` takes any number of projects, and each call costs a process start (~0.75s on a CI runner, 38 of them for this repository).
+    // The projects go in chunks so a large repository's command line stays well inside Windows' limit of 32,767 characters.
+    private const int ProjectsPerSolutionAdd = 50;
+
+    public void AddProjectsToSolution(AbsolutePath solutionPath, IReadOnlyCollection<AbsolutePath> projectFiles)
     {
-        DotNetTasks.DotNet($"sln {solutionPath} add {projectFile}", logOutput: false, logInvocation: false);
+        foreach (var chunk in projectFiles.Chunk(ProjectsPerSolutionAdd))
+        {
+            var projects = string.Join(' ', chunk.Select(p => Quoted(p)));
+            DotNetTasks.DotNet($"sln {solutionPath} add {projects:nq}", logOutput: false, logInvocation: false);
+        }
     }
 }

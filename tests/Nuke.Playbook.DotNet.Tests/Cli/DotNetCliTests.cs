@@ -21,6 +21,14 @@ public class DotNetCliTests
     private static string Built(DotNetProject project, string configuration = Release) =>
         Path.Combine(project.Folder, "bin", configuration, DotNetProject.Framework, "Lib.dll");
 
+    private void RestoreAndBuild(DotNetProject project)
+    {
+        this._cli.CreateSolution(project.SolutionFile);
+        this._cli.AddProjectsToSolution(project.SolutionFile, [project.ProjectFile]);
+        this._cli.Restore(project.SolutionFile);
+        this._cli.Build(project.SolutionFile, Release);
+    }
+
     [Fact]
     public void CreateSolution_WritesASolutionFileNamedAfterThePath()
     {
@@ -32,14 +40,18 @@ public class DotNetCliTests
     }
 
     [Fact]
-    public void AddProjectToSolution_PutsTheProjectInTheSolution()
+    public void AddProjectsToSolution_PutsEveryProjectInTheSolution()
     {
+        // both paths are under the project's temp directory, whose name has a space in it, so each has to reach dotnet as one argument
         using var project = new DotNetProject();
+        var second = project.Folder / ".." / "Second" / "Second.csproj";
+        Directory.CreateDirectory(second.Parent);
+        System.IO.File.WriteAllText(second, $"<Project Sdk=\"Microsoft.NET.Sdk\">\n  <PropertyGroup>\n    <TargetFramework>{DotNetProject.Framework}</TargetFramework>\n  </PropertyGroup>\n</Project>\n");
         this._cli.CreateSolution(project.SolutionFile);
 
-        this._cli.AddProjectToSolution(project.SolutionFile, project.ProjectFile);
+        this._cli.AddProjectsToSolution(project.SolutionFile, [project.ProjectFile, second]);
 
-        System.IO.File.ReadAllText(project.SolutionFile).Should().Contain("Lib.csproj");
+        System.IO.File.ReadAllText(project.SolutionFile).Should().Contain("Lib.csproj").And.Contain("Second.csproj");
     }
 
     [Fact]

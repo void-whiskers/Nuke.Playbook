@@ -328,11 +328,13 @@ internal sealed class DotNetService : IDotNetService
         this._fileSystem.Directory.CreateDirectory(solutionPath.Parent!); // a solution path always has a parent folder
         this._cli.CreateSolution(solutionPath);
 
-        foreach (var project in projects)
+        var projectFiles = projects.Select(p => p.ProjectFile).ToArray();
+        foreach (var projectFile in projectFiles)
         {
-            Log.Debug("Adding {project} to solution", NukeBuild.RootDirectory.GetRelativePathTo(project.ProjectFile));
-            this._cli.AddProjectToSolution(solutionPath, project.ProjectFile);
+            Log.Debug("Adding {project} to solution", NukeBuild.RootDirectory.GetRelativePathTo(projectFile));
         }
+
+        this._cli.AddProjectsToSolution(solutionPath, projectFiles);
     }
 
     private AbsolutePath EnsureRunSettingsFile<T>() where T : DotnetTest
