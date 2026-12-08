@@ -21,6 +21,9 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "_items", "_items", "{370662
 		.gitignore = .gitignore
 		README.md = README.md
 		AGENTS.md = AGENTS.md
+		.mega-linter.yml = .mega-linter.yml
+		.markdownlint.json = .markdownlint.json
+		.yamllint.yml = .yamllint.yml
 	EndProjectSection
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Nuke.Playbook.Docker", "src\Nuke.Playbook.Docker\Nuke.Playbook.Docker.csproj", "{489250B0-AD1C-4590-85DF-E1FE7AF32339}"

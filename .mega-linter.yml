@@ -23,9 +23,9 @@ DOCKERFILE_HADOLINT_FILE_NAMES_REGEX:
   - "Containerfile"
   - "(.*\\.)?[Dd]ockerfile"
 
-# Test fixtures and approved snapshots, the themed pull request comment templates, Roslyn's analyser release tracking, and restored or
-# generated files.
-FILTER_REGEX_EXCLUDE: '(^|/)(tests|\.paket|\.nuke/temp|\.build_temp)/|(^|/)src/Nuke\.Playbook/Internal/Github/Content/|AnalyzerReleases\.(Shipped|Unshipped)\.md$'
+# Test fixtures and approved snapshots, the themed pull request comment templates, Roslyn's analyser release tracking, Nuke's bootstrap
+# scripts (build.sh, build.cmd, build.ps1), and restored or generated files.
+FILTER_REGEX_EXCLUDE: '(^|/)(tests|\.paket|\.nuke/temp|\.build_temp)/|(^|/)src/Nuke\.Playbook/Internal/Github/Content/|AnalyzerReleases\.(Shipped|Unshipped)\.md$|(^|/)build\.(sh|cmd|ps1)$'
 
 APPLY_FIXES: none
 SHOW_ELAPSED_TIME: true
