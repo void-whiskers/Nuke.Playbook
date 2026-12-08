@@ -1,6 +1,7 @@
 using System.Linq;
 using AwesomeAssertions;
 using Nuke.Common.Utilities;
+using Nuke.Playbook.EndToEnd.Harness;
 using Nuke.Playbook.Internal.Models;
 using Xunit;
 using Xunit.Abstractions;
@@ -31,7 +32,8 @@ public class MultiComponentReleaseEndToEndTests
 
     private static PackageScenario TwoLibrariesOn(string releaseBranch, params string[] changedFiles)
     {
-        var scenario = new PackageScenario().WithSecondLibrary("1.0.0", changedFiles);
+        var scenario = new PackageScenario();
+        scenario.WithSecondLibrary("1.0.0", changedFiles);
         scenario.Fixture.Git.RemoteBranches = [releaseBranch];
         scenario.Fixture.Github.DefaultBranch = releaseBranch;
         return scenario;
