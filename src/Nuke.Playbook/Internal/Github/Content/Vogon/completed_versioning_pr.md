@@ -10,6 +10,8 @@ Objections may be lodged, but the tag has already been on public display for the
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Merge this PR (not a squash) when you're ready. Resistance is, as ever, futile.

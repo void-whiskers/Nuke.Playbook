@@ -24,6 +24,8 @@ Here's what telemetry we did manage to recover:
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ---

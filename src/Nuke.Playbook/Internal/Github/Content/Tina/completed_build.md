@@ -16,6 +16,8 @@
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Squash this PR when you're ready... or don't. I'll be here. Uhhhh.

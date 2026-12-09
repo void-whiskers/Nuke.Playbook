@@ -1,7 +1,9 @@
+using AwesomeAssertions;
 using Nuke.Playbook.Changes;
 using Nuke.Playbook.Deployment;
 using Nuke.Playbook.Internal.Github;
 using Nuke.Playbook.Internal.Github.Content;
+using Nuke.Playbook.Scanning;
 using Nuke.Playbook.Testing;
 
 namespace Nuke.Playbook.Tests.Changes;
@@ -338,6 +340,75 @@ public class GithubPrCommentExtensionsTests
         };
 
         return Verify(summary.ToPrComment<GithubContent>(isSucceeding: true, [], [], [], "[1.1.1-boop.42](https://example.com)", octopusReleases), "md");
+    }
+
+    [Fact]
+    public void Github_ToPrComment_WithNoImageScans_HasNoImageScanningSection()
+    {
+        var summary = new ReleaseNotesSummary { Notes = [], Components = [] };
+
+        var comment = summary.ToPrComment<GithubContent>(true, [], [], [], "1.1.0-rc.1", imageScans: []);
+
+        comment.Should().NotContain("Image Scanning").And.NotContain("{{");
+    }
+
+    [Fact]
+    public void Github_ToPrComment_WithACleanScan_HasATickInAnOpenImageScanningSection()
+    {
+        var summary = new ReleaseNotesSummary { Notes = [], Components = [] };
+        var scans = new[] { new ImageScanSummary { Image = "ghcr.io/org/web:1.1.0-rc.1", Scanner = "Grype" } };
+
+        var comment = summary.ToPrComment<GithubContent>(true, [], [], [], "1.1.0-rc.1", imageScans: scans);
+
+        comment.Should().Contain("<details open>\n<summary>✅ Image Scanning</summary>").And.Contain("### ✅ No vulnerabilities found").And.NotContain("{{");
+    }
+
+    [Fact]
+    public void Github_ToPrComment_WithFindings_CountsThemOnTheSuccessTemplate_AndOnTheFailureTemplateToo()
+    {
+        var summary = new ReleaseNotesSummary { Notes = [], Components = [] };
+        var scans = new[]
+        {
+            new ImageScanSummary
+            {
+                Image = "ghcr.io/org/web:1.1.0-rc.1",
+                Scanner = "Grype",
+                Vulnerabilities = [new ImageVulnerability("CVE-2026-1", "Critical", "openssl", "3.0.1", "3.0.2")],
+            },
+        };
+
+        foreach (var succeeding in new[] { true, false })
+        {
+            var comment = summary.ToPrComment<GithubContent>(succeeding, [], [], [], "1.1.0-rc.1", imageScans: scans);
+
+            comment.Should().Contain("<summary>⚠️ Image Scanning</summary>").And.Contain("| `web` | 🟥 1 Critical |").And.NotContain("CVE-2026-1").And.NotContain("{{");
+        }
+    }
+
+    // the whole comment, with the image scans in it: between the testing section and the Octopus releases
+    [Fact]
+    public Task Github_ToPrComment_WhenSucceeding_WithImageScans_RendersTheSummaryTable()
+    {
+        var summary = new ReleaseNotesSummary { Notes = [], Components = [] };
+        var scans = new[]
+        {
+            new ImageScanSummary { Image = "ghcr.io/org/web:1.1.0-rc.1", Scanner = "Grype", Vulnerabilities = [new ImageVulnerability("CVE-2026-1", "High", "openssl", "3.0.1", "3.0.2"), new ImageVulnerability("CVE-2026-2", "Low", "zlib", "1.2", null)], DetailsLink = "https://github.com/o/r/runs/1", ReportLink = "https://github.com/o/r/actions/runs/9#artifacts" },
+            new ImageScanSummary { Image = "ghcr.io/org/api:1.1.0-rc.1", Scanner = "Grype", DetailsLink = "https://github.com/o/r/runs/2", ReportLink = "https://github.com/o/r/actions/runs/9#artifacts" },
+        };
+
+        return Verify(summary.ToPrComment<GithubContent>(isSucceeding: true, [], [], [], "[1.1.1-boop.42](https://example.com)", imageScans: scans), "md");
+    }
+
+    [Fact]
+    public Task Github_ToPrComment_WhenFailing_WithImageScans_RendersTheSummaryTableWithACrossOnTheImageThatFailedTheBuild()
+    {
+        var summary = new ReleaseNotesSummary { Notes = [], Components = [] };
+        var scans = new[]
+        {
+            new ImageScanSummary { Image = "ghcr.io/org/web:1.1.0-rc.1", Scanner = "Grype", Vulnerabilities = [new ImageVulnerability("CVE-2026-1", "Critical", "openssl", "3.0.1", "3.0.2")], FailedBuild = true, DetailsLink = "https://github.com/o/r/runs/1" },
+        };
+
+        return Verify(summary.ToPrComment<GithubContent>(isSucceeding: false, [], [], [], "[1.1.1-boop.42](https://example.com)", imageScans: scans), "md");
     }
 
     [Fact]

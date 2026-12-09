@@ -2,6 +2,7 @@ using Nuke.Common;
 using Nuke.Playbook.Component;
 using Nuke.Playbook.Context;
 using Nuke.Playbook.Docker.Actions;
+using Nuke.Playbook.Docker.Internal;
 using Nuke.Playbook.Extension;
 using Nuke.Playbook.Versioning;
 
@@ -25,6 +26,28 @@ public static class DockerTargetExtensions
         ArgumentNullException.ThrowIfNull(targetDefinition);
         ArgumentNullException.ThrowIfNull(docker);
         return targetDefinition.OnlyWhenDynamic(() => docker.IsServerBuild || (docker.LocalDockerPush && docker.CanRunDockerLocally), "is running in CI, or locally with docker available (--localDockerPush)");
+    }
+
+    /// <summary>Whether the images this build changed are scanned: it has a scanner, and is running in CI or locally with <c>--localDockerScan</c>.</summary>
+    public static bool ImagesAreScanned(IDocker docker)
+    {
+        ArgumentNullException.ThrowIfNull(docker);
+        return IBase.Container.GetInstance<IDockerScannerSource>().Scanners.Count > 0 && (docker.IsServerBuild || docker.LocalDockerScan);
+    }
+
+    // a release candidate makes a bill of materials of each image, and a build with a scanner scans the images it changed
+    public static ITargetDefinition OnlyWhenImagesAreChecked(this ITargetDefinition targetDefinition, IDocker docker)
+    {
+        ArgumentNullException.ThrowIfNull(targetDefinition);
+        ArgumentNullException.ThrowIfNull(docker);
+        return targetDefinition.OnlyWhenDynamic(
+            () =>
+            {
+                var context = IBase.Container.GetInstance<IBuildContext>();
+                return (Targets.SbomsAreMade(docker) && context.BuildItems.WithAction<DockerImage>().Count != 0)
+                       || (ImagesAreScanned(docker) && context.AllVersionedDockerImages().Count != 0);
+            },
+            "software bills of materials are made for the images (a release candidate), or the images this build changed are scanned (a scanner is added, in CI or with --localDockerScan)");
     }
 
     public static ITargetDefinition OnlyWhenChangedDockerImages(this ITargetDefinition targetDefinition)

@@ -8,6 +8,8 @@ Merge this and the deputy's sworn in proper. Whatever it took to get here, town 
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Merge this PR (not a squash) when yer ready, partner.

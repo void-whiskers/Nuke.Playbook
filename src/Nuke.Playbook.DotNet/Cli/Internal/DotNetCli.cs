@@ -6,6 +6,7 @@ using Nuke.Common.Tooling;
 using Nuke.Common.Tools.DotNet;
 using Nuke.Common.Utilities;
 using Nuke.Playbook.DotNet.Action;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.Sbom;
 using Serilog;
 
@@ -185,9 +186,11 @@ internal sealed class DotNetCli : IDotNetCli
                 .AddProcessAdditionalArguments("-tl:off")
                 // always on, not just IsLocalBuild - the PR comment needs this in CI too
                 .SetLoggers("junit;LogFileName={assembly}-test-results.xml")
+                // normal: a test that failed shows its output, and one that passed does not. Detailed shows the output of every test, which for the
+                // end-to-end tests is the log of a whole build each, tens of thousands of lines of the real build's own
                 .When(
                     _ => !NukeBuild.IsLocalBuild,
-                    s => s.AddLoggers("console;verbosity=detailed")
+                    s => s.AddLoggers("console;verbosity=normal")
                 )
         );
     }
@@ -247,8 +250,16 @@ internal sealed class DotNetCli : IDotNetCli
         DotNetTasks.DotNet($"new sln -n {solutionPath.NameWithoutExtension} -o {solutionPath.Parent} --format sln", logOutput: false, logInvocation: false);
     }
 
-    public void AddProjectToSolution(AbsolutePath solutionPath, AbsolutePath projectFile)
+    // `dotnet sln add` takes any number of projects, and each call costs a process start (~0.75s on a CI runner, 38 of them for this repository).
+    // The projects go in chunks so a large repository's command line stays well inside Windows' limit of 32,767 characters.
+    private const int ProjectsPerSolutionAdd = 50;
+
+    public void AddProjectsToSolution(AbsolutePath solutionPath, IReadOnlyCollection<AbsolutePath> projectFiles)
     {
-        DotNetTasks.DotNet($"sln {solutionPath} add {projectFile}", logOutput: false, logInvocation: false);
+        foreach (var chunk in projectFiles.Chunk(ProjectsPerSolutionAdd))
+        {
+            var projects = string.Join(' ', chunk.Select(p => Quoted(p)));
+            DotNetTasks.DotNet($"sln {solutionPath} add {projects:nq}", logOutput: false, logInvocation: false);
+        }
     }
 }

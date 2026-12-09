@@ -33,10 +33,37 @@ internal sealed class DockerCli : IDockerCli
         );
     }
 
-    public void BuildAndLoad<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, Func<T, string?>? resolveLocalBase = null) where T : DockerImage
+    public void BuildAndLoad<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, Func<T, string?>? resolveLocalBase = null) where T : DockerImage =>
+        this.Build(images, resolveLocalBase, provenance: false, writeCache: false);
+
+    public void BuildAndLoadForPush<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, Func<T, string?>? resolveLocalBase, bool provenance) where T : DockerImage =>
+        this.Build(images, resolveLocalBase, provenance, writeCache: true);
+
+    public void PushLoaded<T>(IReadOnlyCollection<VersionedBuildItem<T>> images) where T : DockerImage
+    {
+        ArgumentNullException.ThrowIfNull(images);
+        foreach (var image in images)
+        {
+            foreach (var action in image.Actions)
+            {
+                var builder = new DockerFileBuilder(action, this._settingsProvider);
+                action.Configuring(action, builder, image.Version);
+                foreach (var tag in builder.GetTags())
+                {
+                    DockerTasks.DockerPush(s => s.SetName(tag));
+                }
+            }
+        }
+    }
+
+    public bool UsesContainerdImageStore() =>
+        DockerTasks.Docker($"info --format \"{{{{.DriverStatus}}}}\"", logOutput: false, logInvocation: false)
+            .Any(o => o.Type == OutputType.Std && o.Text.Contains("io.containerd", StringComparison.Ordinal));
+
+    private void Build<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, Func<T, string?>? resolveLocalBase, bool provenance, bool writeCache) where T : DockerImage
     {
         DockerTasks.DockerBuildxBuild(s =>
-            s.SetProcessAdditionalArguments("--provenance=false")
+            s.SetProcessAdditionalArguments(provenance ? "--provenance=true" : "--provenance=false")
                 .CombineWith(images,
                     (cfg, image) =>
                         cfg.CombineWith(image.Actions, (acfg, action) =>
@@ -56,40 +83,11 @@ internal sealed class DockerCli : IDockerCli
                                     .SetCacheFrom(
                                         $"type=registry,ref={action.FullyQualifiedName}:cache"
                                     )
+                                    // same ref as cache-from, so the :cache tag stays live and consistent instead of rotting unread. The cache is written as a
+                                    // plain OCI image manifest, as registries reject buildkit's own index type
+                                    .When(_ => writeCache, c => c.SetCacheTo($"type=registry,ref={action.FullyQualifiedName}:cache,mode=max,image-manifest=true,oci-mediatypes=true"))
                                     .When(_ => !string.IsNullOrWhiteSpace(localBase),
                                         lb => lb.AddBuildArg($"base_image={localBase}"));
-                            }
-                        )
-                )
-        );
-    }
-
-    public void BuildAndPush<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, Func<T, string?>? resolveLocalBase = null) where T : DockerImage
-    {
-        DockerTasks.DockerBuildxBuild(s =>
-            s.SetProcessAdditionalArguments("--provenance=true")
-                .CombineWith(images,
-                    (cfg, image) =>
-                        cfg.CombineWith(image.Actions, (acfg, action) =>
-                            {
-                                var builder = new DockerFileBuilder(action, this._settingsProvider);
-                                action.Configuring(action, builder, image.Version);
-                                var localBase = resolveLocalBase?.Invoke(action);
-
-                                return acfg
-                                        .SetPath(action.RootDir ?? action.DockerFile.Parent)
-                                        .SetFile(action.DockerFile)
-                                        .SetTag(builder.GetTags())
-                                        .AddBuildArg(builder.GetBuildArgs())
-                                        .AddLabel(builder.GetLabels())
-                                        .SetPush(true)
-                                        .SetLoad(false)
-                                        // same ref as the build's cache-from, so the :cache tag actually
-                                        // stays live and consistent instead of rotting unread. The cache is written as a
-                                        // plain OCI image manifest, as registries reject buildkit's own index type
-                                        .SetCacheTo($"type=registry,ref={action.FullyQualifiedName}:cache,mode=max,image-manifest=true,oci-mediatypes=true")
-                                        .When(_ => !string.IsNullOrWhiteSpace(localBase),
-                                            lb => lb.AddBuildArg($"base_image={localBase}"));
                             }
                         )
                 )
@@ -106,22 +104,20 @@ internal sealed class DockerCli : IDockerCli
 
     public void Pull(string image) => DockerTasks.DockerPull(s => s.SetName(image));
 
-    public void Save(string image, AbsolutePath archive) => DockerTasks.Docker($"save {image:r} --output {archive}");
+    // not {image:r}: a raw value is treated as a secret, and the build's log shows it as [REDACTED]
+    public void Save(string image, AbsolutePath archive) => DockerTasks.Docker($"save {image} --output {archive}");
 
     public void GenerateSbom(AbsolutePath archive, AbsolutePath outputFile, string name, string version)
     {
         ArgumentNullException.ThrowIfNull(archive);
         ArgumentNullException.ThrowIfNull(outputFile);
-        var folder = archive.Parent;
-        if (!string.Equals(folder, outputFile.Parent, StringComparison.Ordinal))
-        {
-            throw new ArgumentException("The image archive and the file made from it have to be in the same folder, which is what the scanner is given", nameof(outputFile));
-        }
 
-        // the scanner sees only the folder holding the archive, and reads the archive file there: a saved image, so no daemon is needed (or reachable)
-        var volume = $"{folder}:/work";
+        // the scanner sees the folder holding the archive (read only) and the folder it writes to, and reads the archive file there: a saved image, so no daemon is
+        // needed (or reachable)
+        var input = $"{archive.Parent}:/in:ro";
+        var output = $"{outputFile.Parent}:/out";
         // file entries are most of a scan (every file a package owns, with its digest), so they are left out; the packages are what a bill of materials is for
-        DockerTasks.Docker($"run --rm --volume {volume} --env SYFT_FILE_METADATA_SELECTION=none {SyftImage:r} docker-archive:/work/{archive.Name:r} --output cyclonedx-json@{SbomFiles.SpecVersion:r}=/work/{outputFile.Name:r} --source-name {name} --source-version {version}");
+        DockerTasks.Docker($"run --rm --volume {input} --volume {output} --env SYFT_FILE_METADATA_SELECTION=none {SyftImage:r} docker-archive:/in/{archive.Name:r} --output cyclonedx-json@{SbomFiles.SpecVersion:r}=/out/{outputFile.Name:r} --source-name {name} --source-version {version}");
 
         SbomFiles.Normalise(outputFile);
     }

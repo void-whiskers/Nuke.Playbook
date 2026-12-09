@@ -46,9 +46,11 @@ public class Playbook : NukeBuild, ICompile, IDeploy, ILint, IPackage, ITest
         var finalMessage = ((IBase)this).FinalMessage;
         if (finalMessage != null)
         {
+#pragma warning disable CA2254
             Log.Information(this.IsFailing
                 ? "Oh no, that didn't work!!\r\n{message}"
                 : "Hooray it passed!!\r\n{message}", finalMessage);
+#pragma warning restore CA2254
         }
         else
         {

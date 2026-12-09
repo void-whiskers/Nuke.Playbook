@@ -24,6 +24,8 @@ Here's what we're tracking so far:
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ---

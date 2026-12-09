@@ -10,6 +10,8 @@ Let the bells ring. Let the scribes record it. This is where the tale of this re
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Merge this PR (not a squash), good sir or madam, whenst thou art ready.

@@ -1,0 +1,67 @@
+name: Bug report
+description: Something in Playbook does not work as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting this. Please remove tokens, passwords and connection strings from anything you paste.
+        For a security problem, do not use this form: report it privately as [SECURITY.md](https://github.com/void-whiskers/Nuke.Playbook/blob/HEAD/SECURITY.md) describes.
+  - type: input
+    id: version
+    attributes:
+      label: Playbook version
+      description: The version of the Nuke.Playbook package, and of any plugin package that differs from it.
+      placeholder: "1.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: host
+    attributes:
+      label: Where the build ran
+      options:
+        - GitHub Actions
+        - Azure DevOps
+        - Locally
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Pick every one involved, or "Not sure".
+      multiple: true
+      options:
+        - Release flow (versions, tags, releases, hotfixes)
+        - Change detection
+        - DotNet
+        - DotNet.EntityFramework
+        - Docker
+        - Paket
+        - Nuget
+        - SqlServer
+        - Postgres
+        - Octopus
+        - SBOMs
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected to happen, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: build-toml
+    attributes:
+      label: The build.toml involved
+      description: The `build.toml` of the component involved, if there is one.
+      render: toml
+  - type: textarea
+    id: log
+    attributes:
+      label: Build log
+      description: The part of the log around the problem.
+      render: text

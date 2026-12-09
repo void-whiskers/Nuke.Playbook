@@ -10,6 +10,8 @@ Sign it and it ships. That's the whole caper, closed for good.
 
 {{Components}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Merge this PR (not a squash) when you're ready, old sport.

@@ -8,6 +8,7 @@ using Nuke.Playbook.Context;
 using Nuke.Playbook.Customisation.Art;
 using Nuke.Playbook.Deployment;
 using Nuke.Playbook.Meta;
+using Nuke.Playbook.Scanning;
 using Nuke.Playbook.Testing;
 using Nuke.Playbook.Versioning;
 using Serilog;
@@ -79,6 +80,8 @@ internal class InternalBuildContext : IBuildContext, IBuildContextMutator
     public IReadOnlyCollection<ProjectTestSummary> IntegrationTestSummaries { get; private set; } = [];
     public IReadOnlyCollection<DatabaseVerificationSummary> DatabaseVerificationSummaries { get; private set; } = [];
     public IReadOnlyCollection<OctopusReleaseSummary> OctopusReleaseSummaries { get; private set; } = [];
+
+    public IReadOnlyCollection<ImageScanSummary> ImageScans { get; private set; } = [];
     public string? SbomPackageVersion { get; private set; }
 
     public void SetBuildVersion(VersionSet version, BuildType buildType)
@@ -121,6 +124,11 @@ internal class InternalBuildContext : IBuildContext, IBuildContextMutator
     public void SetOctopusReleaseSummaries(IReadOnlyCollection<OctopusReleaseSummary> summaries)
     {
         this.OctopusReleaseSummaries = summaries;
+    }
+
+    public void SetImageScans(IReadOnlyCollection<ImageScanSummary> scans)
+    {
+        this.ImageScans = scans;
     }
 
     public void SetSbomPackageVersion(string? version)

@@ -68,6 +68,7 @@ public interface IOctopusDeployment : IDeploy, IPaket, ISbomDestination, IPlaybo
     public Target OctopusSbomPush =>
         _ =>
             _.Extends(this.Deploy)
+                .After(this.Sbom)
                 .Before(this.OctopusCreateDeployments)
                 .OnlyWhenSbomsAreMade(this)
                 .OnlyWhenOctopusCanRun(this)

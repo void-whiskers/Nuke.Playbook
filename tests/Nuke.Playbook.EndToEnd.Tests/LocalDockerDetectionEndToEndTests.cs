@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using Nuke.Playbook.EndToEnd.Harness;
 using Nuke.Playbook.TestHelpers.Fakes;
 using Xunit;
 using Xunit.Abstractions;
@@ -49,7 +50,8 @@ public class LocalDockerDetectionEndToEndTests
 
         result.ExitCode.Should().Be(0, result.Log);
         scenario.Docker.BuiltAndLoaded.Should().ContainSingle();
-        scenario.Docker.BuiltAndPushed.Should().BeEmpty("detecting docker turns on building images, never pushing them");
+        scenario.Docker.PushedLoaded.Should().BeEmpty("detecting docker turns on building images, never pushing them");
+        scenario.Docker.BuiltForPush.Should().BeEmpty("an image that is not going to be pushed is not built the way a pushed one is");
         result.Log.Should().NotContain(NotAvailable);
     }
 
@@ -91,7 +93,7 @@ public class LocalDockerDetectionEndToEndTests
         result.ExitCode.Should().Be(0, result.Log);
         result.Log.Should().Contain(NotAvailable);
         result.Targets["DockerPublishImages"].Should().Be("Skipped");
-        scenario.Docker.BuiltAndPushed.Should().BeEmpty();
+        scenario.Docker.PushedLoaded.Should().BeEmpty();
     }
 
     [Fact]
@@ -107,7 +109,7 @@ public class LocalDockerDetectionEndToEndTests
         result.ExitCode.Should().NotBe(0);
         result.Log.Should().Contain("Docker is required to build and publish images on a build server");
         scenario.Docker.BuiltAndLoaded.Should().BeEmpty();
-        scenario.Docker.BuiltAndPushed.Should().BeEmpty();
+        scenario.Docker.PushedLoaded.Should().BeEmpty();
     }
 
     [Fact]

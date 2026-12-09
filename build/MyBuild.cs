@@ -1,6 +1,7 @@
 using Nuke.Common.CI.GitHubActions;
 using Nuke.Playbook;
 using Nuke.Playbook.Docker;
+using Nuke.Playbook.Docker.Grype;
 using Nuke.Playbook.DotNet;
 using Nuke.Playbook.DotNet.EntityFramework;
 using Nuke.Playbook.Internal;
@@ -43,7 +44,7 @@ namespace _build;
     On = [GitHubActionsTrigger.WorkflowDispatch],
     WritePermissions = [GitHubActionsPermissions.Contents]
 )]
-partial class MyBuild : Playbook, IDotNet, IDocker, IPaket, ISqlServer, IPostgres, IEntityFramework, IOctopusDeployment
+partial class MyBuild : Playbook, IDotNet, IDocker, IGrypeScanning, IPaket, ISqlServer, IPostgres, IEntityFramework, IOctopusDeployment
 {
     public static int Main() => Build
         .For("Nuke - Playbook")

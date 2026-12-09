@@ -12,6 +12,7 @@ using Nuke.Playbook.Component;
 using Nuke.Playbook.Component.Actions;
 using Nuke.Playbook.Context;
 using Nuke.Playbook.Customisation.Art;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.Extension;
 using Nuke.Playbook.File.Registry;
 using Nuke.Playbook.Internal.Github;
@@ -19,6 +20,7 @@ using Nuke.Playbook.Internal.Github.Content;
 using Nuke.Playbook.Internal.Models;
 using Nuke.Playbook.Internal.Retry;
 using Nuke.Playbook.Sbom;
+using Nuke.Playbook.Scanning;
 using Nuke.Playbook.Versioning;
 using Octokit;
 using Serilog;
@@ -173,7 +175,8 @@ internal sealed class CoreService : ICoreService
                         buildNumberLink,
                         this._buildContext.OctopusReleaseSummaries,
                         this._buildContext.Tone,
-                        this._buildContext.BuildType);
+                        this._buildContext.BuildType,
+                        this._buildContext.ImageScans);
 
                     await this._githubClient.UpsertPrCommentAsync(githubActions.Repository, prNumber, commentBody, githubActions.Token).ConfigureAwait(false);
                     break;
@@ -186,6 +189,8 @@ internal sealed class CoreService : ICoreService
 
     public async Task RunWorkflowTasksAsync()
     {
+        await this.PostImageScanChecksAsync().ConfigureAwait(false);
+
         if (!this._buildContext.TryGetReleaseNoteInfo(out var releaseNotes))
         {
             throw new ReleaseWorkflowException("No release notes info available unable to execute workflow tasks");
@@ -205,6 +210,7 @@ internal sealed class CoreService : ICoreService
                     })
                     .ToArray(),
             Releases = this._buildContext.OctopusReleaseSummaries.Where(s => s.Succeeded).ToArray(),
+            ImageScans = this._buildContext.ImageScans.Count == 0 ? null : this._buildContext.ImageScans.Select(s => s.ForRecord()).ToArray(),
             SbomPackageVersion = this.SbomPackageVersionToRecord(),
         };
 
@@ -227,6 +233,44 @@ internal sealed class CoreService : ICoreService
 
                 break;
         }
+    }
+
+    // the link of the build is to its job, and a run's artifacts are listed on the page of the run
+    private static string RunPage(string runLink) => Regex.Replace(runLink, @"/job/\d+/?$", string.Empty, RegexOptions.None, TimeSpan.FromSeconds(1));
+
+    // What the image scanners found is listed in a check for each image, on the commit the build is of: the pull request's head, or the commit of a candidate. The
+    // list is not in the pull request comment, which has a size limit. The comment and the tag the versioning pull request reads link to the checks instead. A token that
+    // may not write checks does not fail the build: it is a report.
+    private async Task PostImageScanChecksAsync()
+    {
+        var scans = this._buildContext.ImageScans;
+        if (scans.Count == 0 || this._environment.Ci is not GitHubCiHost github || !this._buildContext.IsBuildType(BuildType.PullRequest, BuildType.ReleaseCandidate))
+        {
+            return;
+        }
+
+        var scanFolder = ScanFiles.Directory(this._buildContext.TempDir);
+        var reportLink = this._fileSystem.Directory.Exists(scanFolder) && this._fileSystem.Directory.EnumerateFiles(scanFolder).Any() ? $"{RunPage(github.RunLink)}#artifacts" : null;
+        var linked = new List<ImageScanSummary>();
+        try
+        {
+            var commit = this._buildContext.PullRequest is { } pullRequest
+                ? await this._githubClient.GetPullRequestHeadCommitAsync(github.Repository, int.Parse(pullRequest.PrId, CultureInfo.InvariantCulture), github.Token).ConfigureAwait(false)
+                : this._buildContext.GitRepository.Commit ?? throw new ReleaseWorkflowException("The commit this build is of is not known, so its image scan checks cannot be made");
+            foreach (var scan in scans)
+            {
+                var check = scan.ToCheck();
+                var link = await this._githubClient.CreateCheckRunAsync(github.Repository, commit, check.Name, check.Title, check.Summary, check.Text, check.Conclusion, github.Token).ConfigureAwait(false);
+                linked.Add(scan with { DetailsLink = link, ReportLink = reportLink });
+            }
+        }
+        catch (ApiException exception)
+        {
+            Log.Warning("The image scan checks could not be made ({message}): the workflow's token needs to be allowed to write checks (permissions: checks: write)", exception.Message);
+            linked.AddRange(scans.Skip(linked.Count).Select(scan => scan with { ReportLink = reportLink }));
+        }
+
+        this._buildContext.SetImageScans(linked);
     }
 
     /// <summary>
@@ -634,6 +678,12 @@ internal sealed class CoreService : ICoreService
             .ToImmutableArray();
 
         this._buildContext.SetSbomPackageVersion(buildData.SbomPackageVersion);
+
+        if (buildData.ImageScans != null)
+        {
+            Log.Information("Read the image scans of {images} images from tag information", buildData.ImageScans.Count);
+            this._buildContext.SetImageScans(buildData.ImageScans);
+        }
 
         if (buildData.Releases != null)
         {

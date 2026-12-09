@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using AwesomeAssertions;
+using Nuke.Playbook.EndToEnd.Harness;
 using Nuke.Playbook.TestHelpers.Fakes;
 using Xunit;
 using Xunit.Abstractions;
@@ -90,7 +91,7 @@ public class SbomEndToEndTests
     {
         using var scenario = Scenario(fixture: "PackageKinds/Executable");
 
-        var result = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DockerBuildAppImages", "DotNetSbom", "DockerSbom", "NugetSbomPublish", "DockerPublishImages"));
+        var result = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DockerBuildAppImages", "DotNetSbom", "DockerImageChecks", "NugetSbomPublish", "DockerPublishImages"));
 
         result.ExitCode.Should().Be(0, result.Log);
         scenario.DotNet.Sboms.Should().ContainSingle("the application's own dependencies, which an image scan cannot read from the image");
@@ -100,6 +101,26 @@ public class SbomEndToEndTests
         scenario.Docker.Pulled.Should().BeEmpty("the image was built here");
     }
 
+
+    // the bill of an image is made from the image, which has to be built and loaded first, and the package that holds the bills from all of them
+    [Fact]
+    public void TheBillsAreMadeAfterEverythingIsPackaged_AndPackedAfterAllOfThemAreMade()
+    {
+        using var scenario = Scenario(fixture: "PackageKinds/Executable");
+
+        var result = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DockerBuildAppImages", "DotNetSbom", "DockerImageChecks", "NugetSbomPublish", "DockerPublishImages"));
+
+        result.ExitCode.Should().Be(0, result.Log);
+        var order = result.TargetOrder;
+
+        order.ToList().IndexOf("DockerImageChecks").Should().BeGreaterThan(order.ToList().IndexOf("DockerBuildAppImages"), "the bill of an image is made from the image");
+        order.ToList().IndexOf("DotNetSbom").Should().BeGreaterThan(order.ToList().IndexOf("DockerBuildAppImages"), "the bills are made once everything is packaged");
+
+        foreach (var made in new[] { "DotNetSbom", "DockerImageChecks" })
+        {
+            order.ToList().IndexOf("NugetSbomPublish").Should().BeGreaterThan(order.ToList().IndexOf(made), $"the package holds the bill from {made}");
+        }
+    }
 
     [Fact]
     public void WithoutAnOctopusPlugin_AFeedAndATokenOfTheirOwnAreRequiredInCi()

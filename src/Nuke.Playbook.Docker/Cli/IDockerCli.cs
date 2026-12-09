@@ -21,10 +21,21 @@ public interface IDockerCli
     void BuildAndLoad<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, Func<T, string?>? resolveLocalBase = null) where T : DockerImage;
 
     /// <summary>
-    /// Builds and pushes (not loaded) every action of every image, for publishing. An application image is
-    /// rebuilt here, so it needs the same resolveLocalBase as when it was built and loaded.
+    /// Builds and loads (not pushed) every action of every image, the way an image is built to be pushed afterwards with <see cref="PushLoaded{T}"/>: it is built
+    /// once, and what is pushed is what was built (and scanned). It carries a provenance attestation (source, commit, builder) when <paramref name="provenance"/>
+    /// is set, which needs the containerd image store (<see cref="UsesContainerdImageStore"/>), and writes the build cache to the registry for the next build.
+    /// An application image needs the same resolveLocalBase as <see cref="BuildAndLoad{T}"/>.
     /// </summary>
-    void BuildAndPush<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, Func<T, string?>? resolveLocalBase = null) where T : DockerImage;
+    void BuildAndLoadForPush<T>(IReadOnlyCollection<VersionedBuildItem<T>> images, Func<T, string?>? resolveLocalBase, bool provenance) where T : DockerImage;
+
+    /// <summary>
+    /// Pushes the images that were built and loaded, under every tag they were given. With the containerd image store the push includes the provenance attestation
+    /// the image was built with. An image that was not built and loaded is not built here: the push fails.
+    /// </summary>
+    void PushLoaded<T>(IReadOnlyCollection<VersionedBuildItem<T>> images) where T : DockerImage;
+
+    /// <summary>Whether the docker daemon keeps its images in the containerd image store, which is what keeps an image's attestations when it is loaded and pushed.</summary>
+    bool UsesContainerdImageStore();
 
     /// <summary>
     /// Gives the image in the registry more tags, without pulling it: the registry ends up with the same image (same digest, and

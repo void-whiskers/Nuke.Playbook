@@ -13,7 +13,7 @@ What each workflow does is in [The release flow](release-flow.md); the parameter
 | Pull requests: allow rebase merging | off | Not used |
 | Pull requests: automatically delete head branches | on | Cleans up feature and hotfix branches. Release branches are deleted by Playbook once they are released |
 | Pull requests: always suggest updating pull request branches | on | A pull request has to be up to date with its target before it can merge, and this gives it the button |
-| Actions: workflow permissions | read | The workflows ask for the permissions they need (`contents: write`, `packages: write`, `pull-requests: write`) |
+| Actions: workflow permissions | read | The workflows ask for the permissions they need (`contents: write`, `packages: write`, `pull-requests: write`, and `checks: write` for a build that scans images, which lists what it finds in a check) |
 | Actions: allow GitHub Actions to create and approve pull requests | on (Settings, Actions, General, Workflow permissions; an organisation can switch it off for all its repositories, and then the box is greyed out) | When a hotfix conflicts with the open release, Actions gives the pull request that is opened for it its first approval. Without it the approval is skipped with a warning |
 | Actions: allowed actions | GitHub-owned and verified creators | The workflows use `actions/checkout`, `actions/cache` and Docker's buildx setup action |
 
@@ -73,4 +73,3 @@ Things that matter, and that are easy to get wrong:
 - **Packages:** images pushed to GitHub's container registry are published under `NUKE_DOCKERORG`; the repository must be allowed to publish packages there.
 - **Branch names:** feature branches `feat/...`, release branches `release-X.Y.Z`, and a hotfix branch `release-X.Y.Z` cut by the `hotfix` workflow. The workflows that cut branches (`major-release`, `hotfix`) must be started from `main` or
   `master`; see [Getting started](getting-started.md#5-workflows).
-

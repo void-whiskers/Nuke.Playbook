@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Nuke.Playbook.Component.Actions;
+using Nuke.Playbook.Exceptions;
 using Nuke.Playbook.Meta;
 using Serilog;
 

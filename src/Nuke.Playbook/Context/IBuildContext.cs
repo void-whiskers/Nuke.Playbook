@@ -7,6 +7,7 @@ using Nuke.Playbook.Component;
 using Nuke.Playbook.Customisation.Art;
 using Nuke.Playbook.Deployment;
 using Nuke.Playbook.Meta;
+using Nuke.Playbook.Scanning;
 using Nuke.Playbook.Testing;
 using Nuke.Playbook.Versioning;
 
@@ -74,6 +75,9 @@ public interface IBuildContext
 
     /// <summary>Per-project Octopus release results, gathered by Octopus_CreateDeployments. Empty until that target has run (or if no releases were created).</summary>
     IReadOnlyCollection<OctopusReleaseSummary> OctopusReleaseSummaries { get; }
+
+    /// <summary>What image scanners found in the images this build made, gathered by the image scan. Empty when nothing was scanned.</summary>
+    IReadOnlyCollection<ImageScanSummary> ImageScans { get; }
 
     /// <summary>
     /// The version the candidate gave the software bills of materials package (see <see cref="SbomPackageId"/>): recorded by the candidate build, and read back by

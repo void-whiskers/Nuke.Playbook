@@ -14,7 +14,7 @@ If Engram is missing or out of date, say so before planning.
 
 ## Layout
 
-```
+```text
 src/Nuke.Playbook/          core: boot, DI, versioning, meta files, release workflow
 src/Nuke.Playbook.<Name>/   plugins: DotNet, DotNet.EntityFramework, Docker, Paket, Nuget, Sql, SqlServer, Postgres, Octopus
 src/Nuke.Playbook.Generators/   source generator that registers the plugins a build implements

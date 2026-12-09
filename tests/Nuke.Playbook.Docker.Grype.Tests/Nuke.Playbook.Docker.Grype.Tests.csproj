@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>0.0.0</Version>
+    <AssemblyVersion>0.0.0</AssemblyVersion>
+    <FileVersion>0.0.0.0</FileVersion>
+    <InformationalVersion>0.0.0</InformationalVersion>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Authors>Will</Authors>
+    <Company>Will</Company>
+    <Product>Nuke Playbook</Product>
+    <Description>Tests for the Grype plugin</Description>
+    <IsPackable>false</IsPackable>
+    <IsRoslynComponent>false</IsRoslynComponent>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Nuke.Playbook\Nuke.Playbook.csproj" />
+    <ProjectReference Include="..\..\src\Nuke.Playbook.Docker\Nuke.Playbook.Docker.csproj" />
+    <ProjectReference Include="..\..\src\Nuke.Playbook.Docker.Grype\Nuke.Playbook.Docker.Grype.csproj" />
+    <ProjectReference Include="..\Nuke.Playbook.TestHelpers\Nuke.Playbook.TestHelpers.csproj" />
+  </ItemGroup>
+  <Import Project="..\..\.paket\Paket.Restore.targets" />
+</Project>

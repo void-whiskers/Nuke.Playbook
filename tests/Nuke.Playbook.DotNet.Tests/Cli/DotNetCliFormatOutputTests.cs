@@ -12,9 +12,9 @@ using Xunit;
 namespace Nuke.Playbook.DotNet.Tests.Cli;
 
 // What the build log gets from `dotnet format`: on a clean run it says things that are not about the code (and a CI log shows them as errors), so its output
-// is only logged when it finds something to fix. Serilog's logger is process-wide, so these do not run beside the other tests that run the formatter (DotNetCliTests), whose
-// output would otherwise be logged into the logger these swap in.
-[Collection(nameof(DotNetCliFormatOutputTests))]
+// is only logged when it finds something to fix. Serilog's logger is process-wide, so these run alone, after every other test in the assembly (see
+// ProcessWideLoggerCollection): anything else that logs would otherwise be logged into the logger these swap in.
+[Collection(ProcessWideLoggerCollection.Name)]
 public class DotNetCliFormatOutputTests
 {
     private readonly DotNetCli _cli = new();
@@ -22,7 +22,7 @@ public class DotNetCliFormatOutputTests
     private IReadOnlyList<(LogEventLevel Level, string Message)> EventsOf(DotNetProject project, bool verifyOnly)
     {
         this._cli.CreateSolution(project.SolutionFile);
-        this._cli.AddProjectToSolution(project.SolutionFile, project.ProjectFile);
+        this._cli.AddProjectsToSolution(project.SolutionFile, [project.ProjectFile]);
         this._cli.Restore(project.SolutionFile);
         var sink = new ListSink();
         var original = Log.Logger;

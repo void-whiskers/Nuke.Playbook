@@ -24,6 +24,8 @@ Escalate to the repo or org owner instead - it's their problem now, they built t
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ---

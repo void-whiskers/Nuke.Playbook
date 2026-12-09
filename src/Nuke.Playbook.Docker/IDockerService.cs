@@ -4,9 +4,9 @@ namespace Nuke.Playbook.Docker;
 internal interface IDockerService
 {
     void Login(string username, string token);
-    void BuildBaseImages();
-    void BuildAppImages();
+    void BuildBaseImages(bool forPush);
+    void BuildAppImages(bool forPush);
     void PublishImages();
     void Promote();
-    void GenerateSboms();
+    void CheckImages(bool makeSboms, bool scan);
 }

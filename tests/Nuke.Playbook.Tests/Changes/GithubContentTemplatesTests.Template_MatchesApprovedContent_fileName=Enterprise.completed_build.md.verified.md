@@ -12,6 +12,8 @@ Let's operationalize this energy going forward. Doubling down on what's clearly 
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 Next step: squash this PR when you're ready. Please circle back with any blockers.

@@ -1,3 +1,5 @@
+using Nuke.Playbook.Exceptions;
+
 namespace Nuke.Playbook.Internal;
 
 /// <summary>Nuke types every CI host property as nullable; the ones a pull request build needs are present on a real pull request build.</summary>

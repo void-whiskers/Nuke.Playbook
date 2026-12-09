@@ -9,6 +9,7 @@ using Nuke.Playbook.Context;
 using Nuke.Playbook.Customisation.Art;
 using Nuke.Playbook.Deployment;
 using Nuke.Playbook.Meta;
+using Nuke.Playbook.Scanning;
 using Nuke.Playbook.Testing;
 using Nuke.Playbook.Versioning;
 using Version = Nuke.Playbook.Versioning.Version;
@@ -45,6 +46,7 @@ public sealed class FakeBuildContext : IBuildContextMutator
     public IReadOnlyCollection<ProjectTestSummary> IntegrationTestSummaries { get; set; } = [];
     public IReadOnlyCollection<DatabaseVerificationSummary> DatabaseVerificationSummaries { get; set; } = [];
     public IReadOnlyCollection<OctopusReleaseSummary> OctopusReleaseSummaries { get; set; } = [];
+    public IReadOnlyCollection<ImageScanSummary> ImageScans { get; set; } = [];
 
     public void SetBuildVersion(VersionSet version, BuildType buildType)
     {
@@ -59,6 +61,7 @@ public sealed class FakeBuildContext : IBuildContextMutator
     public void SetIntegrationTestSummaries(IReadOnlyCollection<ProjectTestSummary> summaries) => this.IntegrationTestSummaries = summaries;
     public void SetDatabaseVerificationSummaries(IReadOnlyCollection<DatabaseVerificationSummary> summaries) => this.DatabaseVerificationSummaries = summaries;
     public void SetOctopusReleaseSummaries(IReadOnlyCollection<OctopusReleaseSummary> summaries) => this.OctopusReleaseSummaries = summaries;
+    public void SetImageScans(IReadOnlyCollection<ImageScanSummary> scans) => this.ImageScans = scans;
 
     public void SetSbomPackageVersion(string? version) => this.SbomPackageVersion = version;
     public void SetIntermediateBuildItems(ImmutableArray<BuildItem> buildItems) => this.IntermediateItems = buildItems;

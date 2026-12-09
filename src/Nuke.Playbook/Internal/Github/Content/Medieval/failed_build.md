@@ -24,6 +24,8 @@ Here lies what we yet know of the fallen build:
 
 {{Testing}}
 
+{{ImageScans}}
+
 {{OctopusReleases}}
 
 ---

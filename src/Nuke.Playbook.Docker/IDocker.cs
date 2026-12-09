@@ -36,6 +36,13 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
     public string[] DockerTags => this.TryGetValue<string[]?>(() => this.DockerTags) ?? [];
 #pragma warning restore CA1819
 
+    [Parameter("[Local only] Scan docker images for vulnerabilities locally? Only for a build that has a scanner added, which scans in CI always (default: false)", Name = "localDockerScan")]
+    public bool LocalDockerScan => this.TryGetValue<bool?>(() => this.LocalDockerScan) ?? false;
+
+    [Parameter("The least serious vulnerability, found in an image by a scanner, that fails the build: negligible, low, medium, high or critical, or none to only report what is found. Without it a critical vulnerability fails the build. Only a vulnerability that has a fix does [env:NUKE_DOCKERSCANFAILON]",
+        Name = "dockerScanFailOn")]
+    public string? DockerScanFailOn => this.TryGetValue<string?>(() => this.DockerScanFailOn);
+
     /// <summary>Whether docker is installed and its daemon answers on this machine. Asked once per build.</summary>
     public bool DockerAvailable => DockerAvailability.IsAvailable;
 
@@ -74,7 +81,7 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
                 .ExecutesFromDi<IDockerService>(s =>
                 {
                     this.RequireDockerInCi();
-                    s.BuildBaseImages();
+                    s.BuildBaseImages(forPush: this.IsServerBuild || this.LocalDockerPush);
                 });
 
     public Target DockerBuildAppImages =>
@@ -85,22 +92,25 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
                 .ExecutesFromDi<IDockerService>(s =>
                 {
                     this.RequireDockerInCi();
-                    s.BuildAppImages();
+                    s.BuildAppImages(forPush: this.IsServerBuild || this.LocalDockerPush);
                 });
 
-    // In the stage between packaging and publishing: the images are built and loaded by now, and not yet pushed. A release candidate's bill of materials of each
-    // image is made here, to be collected into the SBOM package.
-    public Target DockerSbom =>
+    // In the stage between packaging and publishing: the images are built and loaded by now, and not yet pushed. Each image is looked at on its own, so that only one is
+    // on the disk at once: a release candidate makes its bill of materials (collected into the SBOM package), and every scanner the build has scans it when this
+    // build changed it (CI always, locally with --localDockerScan). A scanner is a plugin of its own, and a build with none has no scan.
+    public Target DockerImageChecks =>
         _ =>
             _.Extends(this.Sbom)
+                // a target that extends a stage runs after that stage's own target, nothing more: the image has to be built before it is saved, and pushed after
+                .After(this.DockerBuildAppImages)
                 .After(this.DockerLogin)
-                .OnlyWhenSbomsAreMade(this)
-                .OnlyWhenAnyDockerImages()
+                .Before(this.DockerPublishImages)
+                .OnlyWhenImagesAreChecked(this)
                 .OnlyWhenDockerCanRun(this)
                 .ExecutesFromDi<IDockerService>(s =>
                 {
                     this.RequireDockerInCi();
-                    s.GenerateSboms();
+                    s.CheckImages(makeSboms: Targets.SbomsAreMade(this), scan: DockerTargetExtensions.ImagesAreScanned(this));
                 });
 
     public Target DockerPublishImages =>
@@ -179,6 +189,10 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
 
         container.Register<IDockerCli, DockerCli>();
         container.Register<ILocalBaseImageResolver, LocalBaseImageResolver>();
+        container.RegisterSingleton<IImageArchives, ImageArchives>();
+        container.RegisterInstance(DockerScanSettings.From(this.DockerScanFailOn));
+        // the scanners are plugins of their own, which add themselves to the container's collection of them
+        container.RegisterInstance<IDockerScannerSource>(new DockerScannerSource(container));
         container.Register<IDockerService, DockerService>();
         container.Collection.Append<IBuildComponent, DockerComponent>();
 

@@ -4,6 +4,8 @@ RUN apk upgrade --no-cache
  
 WORKDIR /app
  
+# USERNAME is an account name, not a secret
+# hadolint ignore=DL3064
 ARG USERNAME=gratedeploy
 ARG USER_UID=1000
 ARG USER_GID=$USER_UID
@@ -15,6 +17,8 @@ RUN addgroup -g ${USER_GID} ${USERNAME} \
  && adduser -u ${USER_UID} -G ${USERNAME} -h /home/${USERNAME} -D ${USERNAME} \
  && chown ${USERNAME}:${USERNAME} /app
 
+# USERNAME is an account name, not a secret
+# hadolint ignore=DL3064
 ENV USERNAME=$USERNAME
  
 # config / runtime args
