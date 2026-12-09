@@ -13,8 +13,12 @@ WORKDIR /app
 # APP_UID. Preferred over Ubuntu 24.04's own ubuntu account, which is an interactive one
 # with a login shell and membership of sudo, adm, dialout and friends. Nothing is created
 # here, so the passwd package that creating a user needed is gone too.
+# USERNAME is an account name, not a secret
+# hadolint ignore=DL3064
 ARG USERNAME=app
 ARG USER_UID=1654
+# USERNAME is an account name, not a secret
+# hadolint ignore=DL3064
 ENV USERNAME=$USERNAME
 
 RUN chown $USERNAME:$USERNAME /app
