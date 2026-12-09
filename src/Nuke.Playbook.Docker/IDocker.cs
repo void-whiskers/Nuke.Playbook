@@ -39,7 +39,8 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
     [Parameter("[Local only] Scan docker images for vulnerabilities locally? Only for a build that has a scanner added, which scans in CI always (default: false)", Name = "localDockerScan")]
     public bool LocalDockerScan => this.TryGetValue<bool?>(() => this.LocalDockerScan) ?? false;
 
-    [Parameter("The least serious vulnerability, found in an image by a scanner, that fails the build: negligible, low, medium, high or critical, or none to only report what is found. Without it a critical vulnerability fails the build. Only a vulnerability that has a fix does [env:NUKE_DOCKERSCANFAILON]",
+    [Parameter(
+        "The least serious vulnerability, found in an image by a scanner, that fails the build: negligible, low, medium, high or critical, or none to only report what is found. Without it a critical vulnerability fails the build. Only a vulnerability that has a fix does [env:NUKE_DOCKERSCANFAILON]",
         Name = "dockerScanFailOn")]
     public string? DockerScanFailOn => this.TryGetValue<string?>(() => this.DockerScanFailOn);
 
@@ -134,6 +135,22 @@ public interface IDocker : IPackage, ICompile, IPlaybookPlugin<IDocker>
                 {
                     this.RequireDockerInCi();
                     s.Promote();
+                });
+
+    // A release checks every image of the repository, promoted or not: every scanner the build has scans it (CI always, locally with --localDockerScan), and its bill of
+    // materials is made when the candidate pushed no package to take them from. The results go on the GitHub release.
+    public Target DockerReleaseChecks =>
+        _ =>
+            _.Extends(this.Promotion)
+                // the images are pulled at their release tags, which promotion gives them
+                .After(this.DockerPromote)
+                .After(this.DockerLogin)
+                .OnlyWhenReleaseImagesAreChecked(this)
+                .OnlyWhenDockerCanRun(this)
+                .ExecutesFromDi<IDockerService>(s =>
+                {
+                    this.RequireDockerInCi();
+                    s.CheckReleaseImages(makeSboms: Targets.SbomsAreRemade(), scan: DockerTargetExtensions.ImagesAreScanned(this));
                 });
 
     [SuppressMessage("Design", "CA1033", Justification = "Register is the plugin registration hook, called only by the boot code through IPlaybookPlugin<T>, so it is deliberately not part of the interface's own surface")]

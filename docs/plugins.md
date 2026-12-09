@@ -23,11 +23,13 @@ Compiles, tests, publishes and packs. Brings in Paket, NuGet and Docker.
 | `DotNetRestore` | Setup, third: restores the solutions once, so nothing after it restores again |
 | `DotNetFormat` | Runs `dotnet format whitespace` and `style` over them (without restoring), failing the build on drift (`--LintFix` applies fixes locally) |
 | `DotNetCompile` | Builds |
-
-The three Setup steps are skipped by the promote workflow and by the versioning pull request, which build nothing.
 | `DotNetPublish` | Publishes executables |
 | `DotNetUnitTest`, `DotNetIntegrationTest` | Runs tests with coverage and writes reports |
 | `DotNetNugetPack`, `DotNetNugetPush`, `DotNetPromote` | Packs libraries; pushes; republishes candidates at the release version |
+| `DotNetSbom` | A release candidate (with `WithSbom`) makes the software bill of materials of every package and application in the repository, changed or not (see [Software bills of materials](release-flow.md#software-bills-of-materials)) |
+| `DotNetSbomRemake` | A release whose candidate pushed no bills of materials package makes them itself, for every package and application, at the versions the release gives |
+
+The three Setup steps are skipped by the promote workflow and by the versioning pull request, which build nothing. The exception is a release that makes its bills of materials itself: it creates the solutions and restores them, as the bills are made from the restored projects.
 
 A component is also versioned when a project it references changes, and every .NET component using Paket is versioned when `paket.dependencies` or `paket.lock` change.
 
@@ -50,6 +52,7 @@ Logs in, builds base images then application images, pushes them and promotes ca
 | `DockerPublishImages` | Pushes (CI, or `--localDockerPush`) the images that were built and loaded, under every tag: they are not built again, so what is pushed is what was checked and scanned, with the attestation it was built with. Needs the images to have been built in the same run, so skipping the build targets while publishing fails |
 | `DockerImageChecks` | Looks at the images the build made, one at a time (each is saved with `docker save`, looked at, and its archive removed before the next, so only one is on the disk at once): a release candidate makes the bill of materials of each image, and every scanner the build has scans the ones this build changed (see [Grype](#grype-igrypescanning)): in CI always, locally with `--localDockerScan`. It runs after the images are built and before they are pushed. What a scan finds is counted in the pull request comment (with a link to a check for each image that lists it, and to the run's artifacts, which hold the scanner's full report), and it fails the build on a critical vulnerability that has a fix, or at the severity `DockerScanFailOn` says. The images pushed are these same images, which are not built again |
 | `DockerPromote` | Gives a candidate image its release tags in the registry: the release version, the package's `tags`, the `DockerTags`, `latest` and, for a database, `current-schema`. Nothing is rebuilt or pulled, so the release is the candidate's image, attestation included |
+| `DockerReleaseChecks` | At promotion, looks at every image in the repository, promoted or not, at its release tag (each is pulled, as promotion only tags it in the registry): every scanner the build has scans it, and its bill of materials is made when the candidate pushed no bills of materials package. The counts go in the GitHub release and each scanner's full report is attached to it. A finding never fails the release, which is merged by then |
 
 ### The containerd image store
 

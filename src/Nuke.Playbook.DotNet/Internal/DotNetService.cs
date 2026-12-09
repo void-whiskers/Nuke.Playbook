@@ -200,14 +200,17 @@ internal sealed class DotNetService : IDotNetService
         }
     }
 
-    // The software bill of materials of each package and application this build makes. A bill is made from the project's restored dependencies, which a
-    // package does not hold, so it is made now, from the restored project, and collected with the rest into the SBOM package.
-    public void GenerateSbom(bool everything)
+    // The software bill of materials of each package and application of the repository. A bill is made from the project's restored dependencies, which a
+    // package does not hold, so it is made from the restored project: by a candidate, to be collected into the SBOM package, or by a release that has no package to take them from.
+    public void GenerateSbom()
     {
         var tempDir = this._buildContext.TempDir;
-        // the ones this build changed, as they are the ones that are released; a local try-out (--localSbom) makes them for all, since a local build may have changed nothing
-        var items = everything ? this._buildContext.BuildItems : this._buildContext.BuildItems.OnlyChanged();
-        foreach (var item in items.WithAction<IBuildArtifact>())
+        // a release names each at the version it releases: its own for what it promotes (the candidate's, without the prerelease part), and the one already released
+        // for the rest
+        var release = this._buildContext.IsBuildType(BuildType.Release);
+
+        // every item, changed or not: the bills of materials of a release are of the whole repository
+        foreach (var item in this._buildContext.BuildItems.WithAction<IBuildArtifact>())
         {
             var artifacts = item.Actions.Where(a => a.HasProjectSbom).ToArray();
             if (artifacts.Length == 0)
@@ -226,7 +229,8 @@ internal sealed class DotNetService : IDotNetService
             {
                 var file = SbomFiles.For(tempDir, SbomKind.DotNet, artifact.NativeName);
                 this._fileSystem.Directory.CreateDirectory(file.Parent);
-                this._cli.GenerateSbom(projectFile, file, artifact.NativeName, item.Version.VersionAtBuildTime.ToString(), artifact is IDeploymentArtifact);
+                var version = release ? item.Version.VersionAtBuildTime.ReleaseVersion() : item.Version.VersionAtBuildTime;
+                this._cli.GenerateSbom(projectFile, file, artifact.NativeName, version.ToString(), artifact is IDeploymentArtifact);
             }
         }
     }

@@ -22,7 +22,7 @@ public interface IDotNet : ILint, ITest, IPaket, IDocker, IPlaybookPlugin<IDotNe
         _ =>
             _.Extends(this.Setup)
                 .After(this.CoreBoot)
-                .OnlyWhenPreparingABuild()
+                .OnlyWhenPreparingABuildOrRemakingSboms()
                 .ExecutesFromDi<IDotNetService>(s => s.CreateSolutions());
 
     [PublicAPI]
@@ -49,7 +49,7 @@ public interface IDotNet : ILint, ITest, IPaket, IDocker, IPlaybookPlugin<IDotNe
             _.Extends(this.Setup)
                 // after the projects are stamped with their versions, which the restore reads, and before anything formats or compiles them
                 .After(this.DotNetCreateSolutions, this.DotNetApplyVersioning)
-                .OnlyWhenPreparingABuild()
+                .OnlyWhenPreparingABuildOrRemakingSboms()
                 .OnlyWhenDotnetProjectsToBuild()
                 .ExecutesFromDi<IDotNetService>(s => s.Restore());
 
@@ -84,15 +84,26 @@ public interface IDotNet : ILint, ITest, IPaket, IDocker, IPlaybookPlugin<IDotNe
                 .ExecutesFromDi<IDotNetService>(s => s.RunIntegrationTests(this.IsLocalBuild));
 
 
-    // in the stage between packaging and publishing, where every bill of materials is made, to be collected into the SBOM package
+    // in the stage between packaging and publishing, where every bill of materials is made, to be collected into the SBOM package: one for every .NET item of the
+    // repository, changed or not, so that the release has a bill of the whole of it
     [PublicAPI]
     public Target DotNetSbom =>
         _ =>
             _.Extends(this.Sbom)
                 .After(this.DotNetRestore)
                 .OnlyWhenSbomsAreMade(this)
-                .OnlyWhenDotnetProjectsHaveASbom(this)
-                .ExecutesFromDi<IDotNetService>(s => s.GenerateSbom(everything: this.LocalSbom && !this.IsServerBuild));
+                .OnlyWhenDotnetProjectsHaveASbom()
+                .ExecutesFromDi<IDotNetService>(s => s.GenerateSbom());
+
+    // a release whose candidate pushed no bills of materials package makes the bills it attaches itself, from the projects it restored, at the release versions
+    [PublicAPI]
+    public Target DotNetSbomRemake =>
+        _ =>
+            _.Extends(this.Promotion)
+                .After(this.DotNetRestore)
+                .OnlyWhenSbomsAreRemade()
+                .OnlyWhenDotnetProjectsHaveASbom()
+                .ExecutesFromDi<IDotNetService>(s => s.GenerateSbom());
     public Target DotNetNugetPack =>
         _ =>
             _.Extends(this.Package)

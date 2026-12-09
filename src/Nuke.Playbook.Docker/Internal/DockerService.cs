@@ -140,13 +140,7 @@ internal sealed class DockerService : IDockerService
     public void CheckImages(bool makeSboms, bool scan)
     {
         var results = new List<ScanResult>();
-
-        // reports left by an earlier build on this machine or runner are not this build's artifacts
-        var reports = ScanFiles.Directory(this._buildContext.TempDir);
-        if (scan && this._fileSystem.Directory.Exists(reports))
-        {
-            this._fileSystem.Directory.Delete(reports, recursive: true);
-        }
+        this.RemoveEarlierReports(scan);
 
         try
         {
@@ -161,7 +155,7 @@ internal sealed class DockerService : IDockerService
 
                 foreach (var action in item.Actions)
                 {
-                    this.CheckImage(action, item.Version.VersionAtBuildTime, changed, makeSboms, scanThis, results);
+                    this.CheckImage(action, item.Version.VersionAtBuildTime, pullFirst: !changed, makeSboms, scanThis, results);
                 }
             }
         }
@@ -175,10 +169,46 @@ internal sealed class DockerService : IDockerService
         FailForFindings(results, this._scanSettings.FailOn);
     }
 
-    private void CheckImage(DockerImage action, Version version, bool changed, bool makeSbom, bool scan, List<ScanResult> results)
+    // A release checks every image of the repository at the version it releases: the one it has just promoted, or the release an unchanged image is at. Each is pulled, as
+    // promotion only tags it in the registry. Its bill of materials is made when the release has no candidate package to take them from, and every scanner looks
+    // at it, so that the release says what is known about all of what it ships on the day it ships. What is found is reported and never fails the release: it
+    // is merged by now, and the candidate's scans were the ones that could stop it.
+    public void CheckReleaseImages(bool makeSboms, bool scan)
+    {
+        var results = new List<ScanResult>();
+        var scanThem = scan && this._scanners.Scanners.Count > 0;
+        this.RemoveEarlierReports(scanThem);
+
+        try
+        {
+            foreach (var item in this._buildContext.BuildItems.WithAction<DockerImage>())
+            {
+                foreach (var action in item.Actions)
+                {
+                    this.CheckImage(action, item.Version.VersionAtBuildTime.ReleaseVersion(), pullFirst: true, makeSboms, scanThem, results);
+                }
+            }
+        }
+        finally
+        {
+            this._buildContext.SetImageScans(results.Select(r => ToSummary(r, failOn: null)).ToArray());
+        }
+    }
+
+    // reports left by an earlier build on this machine or runner are not this build's artifacts
+    private void RemoveEarlierReports(bool scan)
+    {
+        var reports = ScanFiles.Directory(this._buildContext.TempDir);
+        if (scan && this._fileSystem.Directory.Exists(reports))
+        {
+            this._fileSystem.Directory.Delete(reports, recursive: true);
+        }
+    }
+
+    private void CheckImage(DockerImage action, Version version, bool pullFirst, bool makeSbom, bool scan, List<ScanResult> results)
     {
         var image = $"{action.FullyQualifiedName}:{version}";
-        var archive = this._archives.Get(image, pullFirst: !changed);
+        var archive = this._archives.Get(image, pullFirst);
         try
         {
             if (makeSbom)
