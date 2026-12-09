@@ -314,12 +314,12 @@ internal sealed class CoreService : ICoreService
             : art;
     }
 
-    // A release candidate is what makes the SBOM package, at its own build version, and records that version. The versioning pull request reads it from the
-    // candidate's tag and records it again in vnext, which the release reads; the release itself records nothing, as its package is promoted by then.
+    // A release candidate makes the SBOM package at its own build version, and records that version once the package is pushed (whatever pushed it says so). The
+    // versioning pull request reads it from the candidate's tag and records it again in vnext, which the release reads: a version means the package is promoted,
+    // none means the release makes the bills itself. The release records nothing, as its package is promoted by then.
     private string? SbomPackageVersionToRecord() => this._buildContext.BuildType switch
     {
-        BuildType.ReleaseCandidate when this._buildContext.IncludeSbom => this._buildContext.BuildVersion.VersionAtBuildTime.ToString(),
-        BuildType.VersioningPullRequest => this._buildContext.SbomPackageVersion,
+        BuildType.ReleaseCandidate or BuildType.VersioningPullRequest => this._buildContext.SbomPackageVersion,
         _ => null,
     };
 
@@ -381,8 +381,8 @@ internal sealed class CoreService : ICoreService
         switch (this._environment.Ci)
         {
             case GitHubCiHost githubActions:
-                await this.StepAsync($"Create the GitHub release {version}", () => this._githubClient.EnsureDraftReleaseAsync(githubActions.Repository, version, version, markdown, githubActions.Token)).ConfigureAwait(false);
-                await this.AttachSbomsAsync(githubActions, version).ConfigureAwait(false);
+                await this.StepAsync($"Create the GitHub release {version}", () => this._githubClient.EnsureDraftReleaseAsync(githubActions.Repository, version, version, this.ReleaseBody(markdown), githubActions.Token)).ConfigureAwait(false);
+                await this.AttachReleaseAssetsAsync(githubActions, version).ConfigureAwait(false);
                 await this.HandOverToNextReleaseBranchAsync(githubActions.Repository).ConfigureAwait(false);
 
                 // a hotfix is released beside the release under development, which was cut before it: the fix has to reach that branch too
@@ -401,19 +401,33 @@ internal sealed class CoreService : ICoreService
         await this.StepAsync("Remove the vnext tag, ready for the next release", () => this._gitClient.DeleteRemoteRef($"vnext-{version}")).ConfigureAwait(false);
     }
 
-    // Every software bill of materials the build has by now (the .NET ones taken out of the promoted packages, the image ones made from the promoted images) is
-    // attached to the release while it is still a draft: a published release can be immutable, and then nothing can be added to it.
-    private async Task AttachSbomsAsync(GitHubCiHost github, string version)
+    // The GitHub release says what the image scanners found in every image the release ships (the counts; the full reports are its assets). The tag keeps the
+    // release notes only: a scan is of a day, and the tag is of the code.
+    private string ReleaseBody(string releaseNotes)
     {
-        foreach (var kind in new[] { SbomKind.DotNet, SbomKind.Docker })
+        var scans = this._buildContext.ImageScans.ToMarkdown("Image Scanning");
+        return string.IsNullOrEmpty(scans) ? releaseNotes : $"{releaseNotes}\n\n{scans}\n\nThe scanners' full reports are attached to this release.";
+    }
+
+    // Every software bill of materials the build has by now (taken out of the promoted package, or made by the release) and every scanner's report is attached to
+    // the release while it is still a draft: a published release can be immutable, and then nothing can be added to it.
+    private async Task AttachReleaseAssetsAsync(GitHubCiHost github, string version)
+    {
+        var tempDir = this._buildContext.TempDir;
+        var folders = new[]
         {
-            var directory = SbomFiles.Directory(this._buildContext.TempDir, kind);
+            (SbomFiles.Directory(tempDir, SbomKind.DotNet), SbomFiles.Pattern),
+            (SbomFiles.Directory(tempDir, SbomKind.Docker), SbomFiles.Pattern),
+            (ScanFiles.Directory(tempDir), "*.json"),
+        };
+        foreach (var (directory, pattern) in folders)
+        {
             if (!this._fileSystem.Directory.Exists(directory))
             {
                 continue;
             }
 
-            foreach (var file in this._fileSystem.Directory.GetFiles(directory, "*.cdx.json").Order(StringComparer.Ordinal))
+            foreach (var file in this._fileSystem.Directory.GetFiles(directory, pattern).Order(StringComparer.Ordinal))
             {
                 var name = this._fileSystem.Path.GetFileName(file);
                 await this.StepAsync($"Attach {name} to the GitHub release {version}", async () =>

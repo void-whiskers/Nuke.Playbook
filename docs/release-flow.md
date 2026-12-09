@@ -57,18 +57,20 @@ packs them all into one NuGet package with that name. The package is versioned w
 request builds do not. A bill that cannot be made fails the build.
 
 - **Packages and applications** (anything made from a .NET project: NuGet libraries, dotnet tools, Paket and deployment packages, and executables shipped as an image): the bill is made from the project's
-  restored dependencies, with the `CycloneDX` tool from your repository's tool manifest. It is made for the ones this release changed, and goes in the package under `sbom/dotnet/`.
+  restored dependencies, with the `CycloneDX` tool from your repository's tool manifest. It is made for every one in the repository, changed or not, so that the bills are of the whole release, and goes in the package under `sbom/dotnet/`.
 - **Images** (every image in the repository, whether or not the release changed it): the image is saved with `docker save` and scanned by the official Syft image, pinned to a version and digest in Playbook.
   The scanner is only given the folder holding the saved image, never the docker socket. Only packages are listed, not every file they own (the files were most of a scan: about 95% of the entries).
   An image the build did not change is pulled at the version it was released at first. These go in the package under
   `sbom/docker/`. The images are looked at one at a time (the bill and the scan of an image, then its archive is removed), so only one archive is on the disk at once.
 - **Where the package goes.** With the Octopus plugin it is a deployment package like any other: pushed (with build information) only to the built-in feed of each space where a project of the repository lists
   it in its deployment process, selected by the release of every project that lists it, and promoted in those spaces with the release. If no process lists it, nobody uses it: it is not pushed, a warning says
-  so, and with no candidate to promote no bills of materials are attached to the release. It does not go to the NuGet feed. Without the Octopus plugin it goes to a feed of its own, `SbomFeed` and
+  so, and the release makes the bills it attaches itself (see below). It does not go to the NuGet feed. Without the Octopus plugin it goes to a feed of its own, `SbomFeed` and
   `SbomToken` (`NUKE_SBOMFEED`, `NUKE_SBOMTOKEN`), which are required in CI when `WithSbom` is used and there is no Octopus plugin.
 - **Promotion** downloads the candidate's package, changes the versions inside every bill to the versions the release gives, pushes it as the release version (`1.2.0`), and attaches the files to the GitHub
-  Release, loose, as `<name>.dotnet.cdx.json` and `<name>.docker.cdx.json`. Nothing is made again at promotion, and the other packages carry no bills of materials: this package is where they all are, for
-  whatever deploys them.
+  Release, loose, as `<name>.dotnet.cdx.json` and `<name>.docker.cdx.json`. The other packages carry no bills of materials: this package is where they all are, for whatever deploys them.
+- **When the candidate pushed no package** (no Octopus process lists it), promotion makes the bills itself and attaches them the same way: it restores the repository and makes the bill of every package
+  and application at the version the release gives it, and pulls every image at its release tag to make the image bills. The candidate records the package's version in its tag only once the package is
+  pushed, which is how the release knows which to do.
 
 A local build only makes them with `--localSbom`, and then on whatever branch you are on, so they can be tried out. Without `--localNugetPush` (or `--localOctopus`) the package is packed but not pushed, so you
 can look at the files and the package under `.build_temp`.
@@ -77,6 +79,13 @@ They are written as CycloneDX 1.6, not the newest version the tools default to, 
 
 The files are written under `.build_temp/sbom` while the build runs. They are attached while the release is still a draft, as a published release can be immutable, and an attachment that is there already
 with the same size is left alone, so a release that failed part of the way can be run again.
+
+## Image scans on the release
+
+With a scanner (see [Grype](plugins.md#grype-igrypescanning)), promotion scans every image in the repository again, promoted or not, at its release tag: each is pulled, as promotion only tags it in
+the registry. The GitHub Release says how many vulnerabilities of each severity were found in each image, and each scanner's full report is attached to it as `<image>.<scanner>.json`. This is what is
+known about everything the release ships on the day it ships. A finding never fails the release, whatever `DockerScanFailOn` says: the release is merged by then, and the candidate's scans are the ones that
+can stop it. The git tag keeps the release notes only.
 
 ## Release notes
 

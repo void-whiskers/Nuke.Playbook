@@ -37,7 +37,8 @@ internal sealed class OctopusService : IOctopusService
     private readonly IOctopusSettingsProvider _settingsProvider;
     private readonly ISbomPackages _sbomPackages;
 
-    public OctopusService(IBuildContextMutator buildContext, IOctopusSettingsProvider settingsProvider, IOctopusClient octopusClient, INugetService<OctopusFeed> nugetService, PaketSettings paketSettings, IFileSystem fileSystem, IGitClient gitClient, INugetPushCli nugetPushCli, ISbomPackages sbomPackages)
+    public OctopusService(IBuildContextMutator buildContext, IOctopusSettingsProvider settingsProvider, IOctopusClient octopusClient, INugetService<OctopusFeed> nugetService, PaketSettings paketSettings, IFileSystem fileSystem,
+        IGitClient gitClient, INugetPushCli nugetPushCli, ISbomPackages sbomPackages)
     {
         this._buildContext = buildContext;
         this._settingsProvider = settingsProvider;
@@ -193,6 +194,9 @@ internal sealed class OctopusService : IOctopusService
             this._nugetPushCli.Push([package], $"{octopusSettings.OctopusUrl}/{spaceId}/nuget/packages", octopusSettings.OctopusToken);
             await this._octopusClient.PushBuildInformationAsync(this._sbomPackages.PackageId, version, buildInfoData).ConfigureAwait(false);
         }
+
+        // recorded in the candidate's tag only once it is in Octopus: with none recorded, the release makes the bills itself
+        this._buildContext.SetSbomPackageVersion(version.ToString());
     }
 
     // The candidate was pushed to every space, so it is downloaded from the first, changed once, and pushed back to all of them.
@@ -237,7 +241,7 @@ internal sealed class OctopusService : IOctopusService
 
     // The spaces where a deployment process lists the bills of materials package, which is the only place it goes. A project lists it in the process of the
     // channel its candidates are released to, or the channel the release goes to, and the candidate and the release are in the same spaces. When no process
-    // lists it, nobody uses it: it is not pushed, and with no candidate to promote there is nothing to attach to the release either.
+    // lists it, nobody uses it: it is not pushed, and the release makes the bills it attaches itself.
     private async Task<IReadOnlyCollection<string>> SbomSpacesAsync()
     {
         var all = this._buildContext.BuildItems.WithAction<OctopusRelease>().SelectMany(i => i.Actions.Select(a => a.Space))
@@ -256,7 +260,7 @@ internal sealed class OctopusService : IOctopusService
 
         if (listing.Count == 0)
         {
-            Log.Warning("No Octopus deployment process lists {package}, so it is not pushed, and no software bills of materials are attached to the release", this._sbomPackages.PackageId);
+            Log.Warning("No Octopus deployment process lists {package}, so it is not pushed: the release will make the software bills of materials it attaches itself", this._sbomPackages.PackageId);
         }
 
         return listing;
