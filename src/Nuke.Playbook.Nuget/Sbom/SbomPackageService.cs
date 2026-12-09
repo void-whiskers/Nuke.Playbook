@@ -11,12 +11,12 @@ namespace Nuke.Playbook.Nuget.Sbom;
 [SuppressMessage("Performance", "CA1812", Justification = "This class is instantiated via DI")]
 internal sealed class SbomPackageService : ISbomPackageService
 {
-    private readonly IBuildContext _buildContext;
+    private readonly IBuildContextMutator _buildContext;
     private readonly INugetPushCli _nugetPushCli;
     private readonly INugetService<SbomFeed> _nugetService;
     private readonly ISbomPackages _packages;
 
-    public SbomPackageService(IBuildContext buildContext, INugetPushCli nugetPushCli, INugetService<SbomFeed> nugetService, ISbomPackages packages)
+    public SbomPackageService(IBuildContextMutator buildContext, INugetPushCli nugetPushCli, INugetService<SbomFeed> nugetService, ISbomPackages packages)
     {
         this._buildContext = buildContext;
         this._nugetPushCli = nugetPushCli;
@@ -45,6 +45,9 @@ internal sealed class SbomPackageService : ISbomPackageService
         }
 
         this._nugetPushCli.Push([package], sbomFeed, sbomToken);
+
+        // recorded in the candidate's tag only once it is on the feed: with none recorded, the release makes the bills itself
+        this._buildContext.SetSbomPackageVersion(this._buildContext.BuildVersion.VersionAtBuildTime.ToString());
     }
 
     public async Task PromoteAsync(string? sbomFeed, string? sbomToken)

@@ -3,7 +3,9 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using AwesomeAssertions;
+using Nuke.Playbook.Docker.Scanning;
 using Nuke.Playbook.EndToEnd.Harness;
+using Nuke.Playbook.EndToEnd.Harness.Fakes;
 using Nuke.Playbook.TestHelpers.Fakes;
 using Xunit;
 using Xunit.Abstractions;
@@ -11,8 +13,9 @@ using Xunit.Abstractions;
 namespace Nuke.Playbook.EndToEnd.Tests;
 
 // Software bills of materials, which the build definition has to ask for by naming their package. A release candidate makes one for each package, each
-// application and each image, and packs them all into that package, which is pushed with the rest. Promotion makes the package the release's, with the versions
-// inside it changed to match, and attaches the files to the GitHub release. Branch and pull request builds make none.
+// application and each image of the repository, changed or not, and packs them all into that package, which is pushed with the rest. Promotion makes the package
+// the release's, with the versions inside it changed to match, and attaches the files to the GitHub release; when the candidate pushed no package, the release
+// makes the bills itself. A release with a scanner scans every image again and puts what it found on the GitHub release. Branch and pull request builds make none.
 // [Collection] - see BareBuildEndToEndTests.
 [Collection(EndToEndRuns.Name)]
 public class SbomEndToEndTests
@@ -145,6 +148,7 @@ public class SbomEndToEndTests
 
         result.ExitCode.Should().Be(0, result.Log);
     }
+
     [Fact]
     public void WhenTheBuildDefinitionDoesNotNameAPackage_ThereAreNoSbomsAndNoPackage()
     {
@@ -241,17 +245,21 @@ public class SbomEndToEndTests
         sbom.Version.Should().Be("1.0.0", "it did not change, so it is at the version it was released at");
     }
 
+    // the bills of materials of a release are of the whole repository, not only of what it changed
     [Fact]
-    public void ABuildThatChangedNothing_MakesNoDotnetSboms_WhenItIsNotALocalTryOut()
+    public void AReleaseCandidateThatChangedNothing_StillMakesTheDotnetSbomOfEveryItem_AtTheVersionItIsAt()
     {
         using var scenario = Scenario();
         scenario.Fixture.Git.ChangedFiles = [];
 
-        var result = this.Run(scenario.PushBuild("release-1.1.0", runId: 101));
+        var result = this.Run(scenario.PushBuild("release-1.1.0", runId: 101).Expecting("DotNetSbom"));
 
         result.ExitCode.Should().Be(0, result.Log);
-        scenario.DotNet.Sboms.Should().BeEmpty("only what the release changes is released, so only that has one");
+        var sbom = scenario.DotNet.Sboms.Should().ContainSingle().Which;
+        sbom.Name.Should().Be("Lib");
+        sbom.Version.Should().Be("1.0.0", "it did not change, so it is at the version it was released at");
     }
+
     [Fact]
     public void APullRequestBuild_MakesNone_EvenWhenAsked()
     {
@@ -301,7 +309,7 @@ public class SbomEndToEndTests
     }
 
     [Fact]
-    public void Promotion_OfAnImage_AttachesTheApplicationsAndTheImagesSbom_WithoutScanningAnythingAgain()
+    public void Promotion_OfAnImage_AttachesTheApplicationsAndTheImagesSbomFromThePackage_AndPullsNothingWithoutAScanner()
     {
         using var scenario = this.ReadyToPromote("PackageKinds/Executable");
         scenario.Docker.Saved.Clear();
@@ -310,10 +318,28 @@ public class SbomEndToEndTests
         var result = this.Promote(scenario, runId: 103);
 
         result.ExitCode.Should().Be(0, result.Log);
-        scenario.Fixture.Github.ReleaseAssets.Keys.Select(k => k.Name).Should().HaveCount(2).And.Contain(n => n.EndsWith(".dotnet.cdx.json", StringComparison.Ordinal)).And.Contain(n => n.EndsWith(".docker.cdx.json", StringComparison.Ordinal));
+        scenario.Fixture.Github.ReleaseAssets.Keys.Select(k => k.Name).Should().HaveCount(2).And.Contain(n => n.EndsWith(".dotnet.cdx.json", StringComparison.Ordinal)).And
+            .Contain(n => n.EndsWith(".docker.cdx.json", StringComparison.Ordinal));
         scenario.Fixture.Github.ReleaseAssets.Values.Should().NotContain(v => v.Contains("-rc.", StringComparison.Ordinal));
-        scenario.Docker.Saved.Should().BeEmpty("the images were scanned when the candidate was built, and the bills are carried in the package");
+        scenario.Docker.Saved.Should().BeEmpty("the bills are carried in the package, and with no scanner there is nothing to look at the images for");
         scenario.Docker.Pulled.Should().BeEmpty();
+    }
+
+    // the release says what is known about every image it ships on the day it ships, and a finding never stops it: it is merged by now
+    [Fact]
+    public void Promotion_WithAScanner_ScansTheImageAtItsReleaseTag_AndPutsTheCountsInTheReleaseAndTheReportOnIt_WithoutFailing()
+    {
+        using var scenario = this.ReadyToPromote("PackageKinds/Executable");
+        var scanner = new FakeDockerScanner("fake-scanner", new ScanFinding("CVE-2026-1", Severity.Critical, "openssl", "3.0.1", "3.0.2"));
+        scenario.Scanners.Add(scanner);
+
+        var result = this.Promote(scenario, runId: 103);
+
+        result.ExitCode.Should().Be(0, result.Log);
+        scanner.Scanned.Should().ContainSingle().Which.Should().EndWith(":1.1.0");
+        scenario.Docker.Pulled.Should().ContainSingle("promotion only tags the image in the registry, so it is pulled to be looked at");
+        scenario.Fixture.Github.ReleaseAssets.Keys.Select(k => k.Name).Should().Contain(n => n.EndsWith(".fake-scanner.json", StringComparison.Ordinal));
+        scenario.Fixture.Github.CreateReleaseCalls.Should().ContainSingle().Which.Body.Should().Contain("Image Scanning").And.Contain("1 Critical").And.Contain("attached to this release");
     }
 
     [Fact]

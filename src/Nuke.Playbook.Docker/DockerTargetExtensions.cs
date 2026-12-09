@@ -50,6 +50,22 @@ public static class DockerTargetExtensions
             "software bills of materials are made for the images (a release candidate), or the images this build changed are scanned (a scanner is added, in CI or with --localDockerScan)");
     }
 
+    // a release scans every image of the repository, and makes the bill of materials of each when its candidate pushed no package to take them from
+    public static ITargetDefinition OnlyWhenReleaseImagesAreChecked(this ITargetDefinition targetDefinition, IDocker docker)
+    {
+        ArgumentNullException.ThrowIfNull(targetDefinition);
+        ArgumentNullException.ThrowIfNull(docker);
+        return targetDefinition.OnlyWhenDynamic(
+            () => ReleaseImagesAreChecked(docker),
+            "this is a release build with images, and they are scanned (a scanner is added, in CI or with --localDockerScan) or their software bills of materials are made (the candidate pushed none)");
+    }
+
+    private static bool ReleaseImagesAreChecked(IDocker docker)
+    {
+        var context = IBase.Container.GetInstance<IBuildContext>();
+        return context.IsBuildType(BuildType.Release) && context.BuildItems.WithAction<DockerImage>().Count != 0 && (ImagesAreScanned(docker) || Targets.SbomsAreRemade());
+    }
+
     public static ITargetDefinition OnlyWhenChangedDockerImages(this ITargetDefinition targetDefinition)
     {
         ArgumentNullException.ThrowIfNull(targetDefinition);
@@ -76,9 +92,10 @@ public static class DockerTargetExtensions
             {
                 var context = IBase.Container.GetInstance<IBuildContext>();
                 return context.AllVersionedDockerImages().Count != 0
-                       || (context.IncludeSbom && context.IsBuildType(BuildType.ReleaseCandidate) && context.BuildItems.WithAction<DockerImage>().Count != 0);
+                       || (context.IncludeSbom && context.IsBuildType(BuildType.ReleaseCandidate) && context.BuildItems.WithAction<DockerImage>().Count != 0)
+                       || (context.IsBuildType(BuildType.Release) && context.BuildItems.WithAction<DockerImage>().Count != 0);
             },
-            $"has one or more {nameof(DockerImage)} that are versioned, or software bills of materials to make for them");
+            $"has one or more {nameof(DockerImage)} that are versioned, software bills of materials to make for them, or is a release, which checks every image");
     }
 
     public static IReadOnlyCollection<VersionedBuildItem<DockerImage>> AllVersionedDockerImages(this IBuildContext context)

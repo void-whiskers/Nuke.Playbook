@@ -330,7 +330,7 @@ public class OctopusEndToEndTests
     }
 
     [Fact]
-    public void WhenNoDeploymentProcessListsTheSbomPackage_ItIsNotPushedAnywhere_AndTheReleaseHasNoSbomsToAttach()
+    public void WhenNoDeploymentProcessListsTheSbomPackage_ItIsNotPushedAnywhere_AndTheReleaseMakesTheBillsOfTheWholeRepositoryItself()
     {
         using var scenario = TwoSpacesScenario(theFirstListsTheSbomPackage: false);
 
@@ -341,10 +341,14 @@ public class OctopusEndToEndTests
         candidate.Log.Should().Contain("No Octopus deployment process lists Demo.sbom");
 
         this.Run(scenario.PullRequestBuild("release-1.1.0", "main", number: 7).Expecting("CoreWorkflowTasks")).ExitCode.Should().Be(0);
-        var release = this.Run(scenario.PushBuild("main", runId: 103).Expecting("OctopusSbomPromote"), PlaybookTarget.Promote);
+        var release = this.Run(scenario.PushBuild("main", runId: 103).Expecting("DotNetRestore", "DotNetSbomRemake"), PlaybookTarget.Promote);
 
         release.ExitCode.Should().Be(0, release.Log);
-        scenario.Fixture.Github.ReleaseAssets.Should().BeEmpty();
+        release.StatusOf("OctopusSbomPromote").Should().NotBe("Succeeded", "the candidate pushed no package to promote");
+        scenario.Fixture.Github.ReleaseAssets.Keys.Should().BeEquivalentTo(
+            [("1.1.0", "Lib.dotnet.cdx.json"), ("1.1.0", "Lib.Deployment.dotnet.cdx.json"), ("1.1.0", "Other.dotnet.cdx.json"), ("1.1.0", "Other.Deployment.dotnet.cdx.json")],
+            "the release has a bill of every .NET item of the repository");
+        scenario.Fixture.Github.ReleaseAssets.Values.Should().NotContain(v => v.Contains("-rc.", StringComparison.Ordinal), "they are made at the release versions");
     }
     [Fact]
     public void ThePromoteWorkflow_PromotesTheSbomPackageInTheSpace_AndAttachesItsFilesToTheRelease()

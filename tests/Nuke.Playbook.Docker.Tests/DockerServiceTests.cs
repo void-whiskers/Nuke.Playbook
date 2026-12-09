@@ -300,6 +300,55 @@ public sealed class DockerServiceTests : IDisposable
         act.Should().NotThrow();
     }
 
+    // a release says what is known about all it ships: the images it promoted, at their new tags, and the ones it did not change, at the release they are at
+    [Fact]
+    public void CheckReleaseImages_ScansEveryImage_ChangedOrNot_PulledAtTheVersionItIsReleasedAt()
+    {
+        this.Items(App("web"), App("old", changed: false));
+        var scanner = new FakeScanner("grype");
+
+        this.Service([scanner]).CheckReleaseImages(makeSboms: false, scan: true);
+
+        scanner.Scanned.Should().Equal("registry/org/web:1.1.0", "registry/org/old:1.0.0");
+        this._cli.Calls.Should().Equal("pull registry/org/web:1.1.0", "save registry/org/web:1.1.0", "pull registry/org/old:1.0.0", "save registry/org/old:1.0.0");
+    }
+
+    [Fact]
+    public void CheckReleaseImages_WhenTheBillsAreRemade_MakesTheBillOfEveryImageAtItsReleaseVersion()
+    {
+        this.Items(App("web"), App("old", changed: false));
+
+        this.Service().CheckReleaseImages(makeSboms: true, scan: false);
+
+        this._cli.Calls.Should().Contain(["sbom registry/org/web 1.1.0 -> web.docker.cdx.json", "sbom registry/org/old 1.0.0 -> old.docker.cdx.json"]);
+    }
+
+    [Fact]
+    public void CheckReleaseImages_NeverFailsForWhatItFinds_TheReleaseIsMergedByNow_ButGivesItToTheBuild()
+    {
+        this.Items(App("web"));
+        var scanner = new FakeScanner("grype", new ScanFinding("CVE-1", Severity.Critical, "openssl", "3.0", "3.1"));
+
+        var act = () => this.Service([scanner], Severity.Low).CheckReleaseImages(makeSboms: false, scan: true);
+
+        act.Should().NotThrow();
+        var scan = this._context.ImageScans.Should().ContainSingle().Which;
+        scan.Image.Should().Be("registry/org/web:1.1.0");
+        scan.FailedBuild.Should().BeFalse();
+        scan.Vulnerabilities.Should().ContainSingle().Which.Id.Should().Be("CVE-1");
+    }
+
+    [Fact]
+    public void CheckReleaseImages_KeepsTheFullReportOfEachScan_ForTheRelease()
+    {
+        this.Items(App("web"));
+        var scanner = new FakeScanner("grype") { Report = "{\"matches\":[]}" };
+
+        this.Service([scanner]).CheckReleaseImages(makeSboms: false, scan: true);
+
+        this._fileSystem.File.ReadAllText(ScanFiles.For(this._context.TempDir, "grype", "registry/org/web:1.1.0")).Should().Be("{\"matches\":[]}");
+    }
+
     [Fact]
     public void Login_LogsInToTheRegistryHost()
     {

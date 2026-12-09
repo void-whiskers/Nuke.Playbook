@@ -108,14 +108,31 @@ public static class Targets
                && (build.IsServerBuild ? context.IsBuildType(BuildType.ReleaseCandidate) : build.LocalSbom);
     }
 
-    /// <summary>The bills of materials of what a release made are attached to it, when the build definition asked for them (IBuild.WithSbom).</summary>
+    /// <summary>
+    /// The release promotes the candidate's bills of materials package, and attaches what is in it, when the build definition asked for them (IBuild.WithSbom) and the
+    /// candidate pushed the package (it recorded its version).
+    /// </summary>
     public static ITargetDefinition OnlyWhenSbomsAreAttached(this ITargetDefinition targetDefinition)
     {
         ArgumentNullException.ThrowIfNull(targetDefinition);
         return targetDefinition.OnlyWhenDynamic(
-            () => IBase.Container.GetInstance<IBuildContext>() is { IncludeSbom: true } context && context.IsBuildType(BuildType.Release),
-            "software bills of materials are on (WithSbom) and this is a release build");
+            () => IBase.Container.GetInstance<IBuildContext>() is { IncludeSbom: true, SbomPackageVersion: not null } context && context.IsBuildType(BuildType.Release),
+            "software bills of materials are on (WithSbom), this is a release build, and the release candidate pushed its bills of materials package");
     }
+
+    /// <summary>
+    /// The release makes the bills of materials it attaches itself, for the whole repository, when the build definition asked for them (IBuild.WithSbom) and the
+    /// candidate did not push a package to take them from (nothing uses it, so it went nowhere).
+    /// </summary>
+    public static ITargetDefinition OnlyWhenSbomsAreRemade(this ITargetDefinition targetDefinition)
+    {
+        ArgumentNullException.ThrowIfNull(targetDefinition);
+        return targetDefinition.OnlyWhenDynamic(SbomsAreRemade, "software bills of materials are on (WithSbom), this is a release build, and the release candidate pushed no bills of materials package");
+    }
+
+    /// <summary>Whether this release makes its bills of materials itself: see <see cref="OnlyWhenSbomsAreRemade"/>.</summary>
+    public static bool SbomsAreRemade() =>
+        IBase.Container.GetInstance<IBuildContext>() is { IncludeSbom: true, SbomPackageVersion: null } context && context.IsBuildType(BuildType.Release);
 
     public static ITargetDefinition OnlyWhenNotARelease(this ITargetDefinition targetDefinition)
     {
