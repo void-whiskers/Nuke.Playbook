@@ -3,7 +3,7 @@
 Playbook is almost trunk-based. There is always exactly one **release branch** (`release-X.Y.Z`) under active development, and it is the repository's **default branch**. `main` (or `master`)
 holds what has been released. A release candidate is built on the release branch and then **promoted**: the packages built for the candidate are republished at the release version, not rebuilt.
 
-```
+```text
 feat/my-change ──PR──▶ release-1.4.0 ──PR──▶ main
                        (default branch,       (tagged 1.4.0, then
                         builds 1.4.0-rc.N)     release-1.5.0 is cut
