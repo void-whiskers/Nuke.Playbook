@@ -73,4 +73,3 @@ Things that matter, and that are easy to get wrong:
 - **Packages:** images pushed to GitHub's container registry are published under `NUKE_DOCKERORG`; the repository must be allowed to publish packages there.
 - **Branch names:** feature branches `feat/...`, release branches `release-X.Y.Z`, and a hotfix branch `release-X.Y.Z` cut by the `hotfix` workflow. The workflows that cut branches (`major-release`, `hotfix`) must be started from `main` or
   `master`; see [Getting started](getting-started.md#5-workflows).
-

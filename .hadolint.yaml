@@ -1,0 +1,7 @@
+# hadolint configuration, used by MegaLinter and by editors.
+ignored:
+  # Pinning apt package versions: the base images are rebuilt to pick up security updates, and Debian drops old versions from its mirrors,
+  # so a pin breaks the build rather than making it reproducible.
+  - DL3008
+  # "Potentially sensitive data in ARG or ENV": it matches names such as USERNAME and USER_UID, which hold no secrets.
+  - DL3064

@@ -2,7 +2,7 @@
 
 ## Layout
 
-```
+```text
 src/
   Nuke.Playbook/                    core: boot, DI, versioning, meta files, release workflow
   Nuke.Playbook.{DotNet,Docker,Paket,Nuget,Sql,SqlServer,Postgres,Octopus}/   plugins

@@ -16,7 +16,7 @@ It covers:
 
 ## A repository at a glance
 
-```
+```text
 .
 ├── build/                      # the Nuke build project: one class listing the plugins you use
 ├── src/
